@@ -33,6 +33,16 @@ const games: Game[] = [
     desc: '毎日1問、全員が同じ負荷と帯域。E12 の L と C を並べて 50 Ω に整合させ、負荷に届いた電力で点を競う。コイルの損失も帯域の端も、ぜんぶ点に出る。手で円に乗せる「スミスゴルフ」も同じ場所に。',
     tags: ['毎日1問', '代表例つき', 'スミスゴルフ', 'Xでシェア'], art: 'Γ=0',
   },
+  {
+    key: 'jisso', url: '/jisso/', kicker: '回路 × 実装', title: '実装！',
+    desc: '回路図と基板のパターンを見ながら、部品を正しい場所へ正しい向きで載せるタイムアタック。ハードは、カラーコードと「104」と型番だけが頼り。定番のアナログ回路 12 面。',
+    tags: ['12面', 'イージー／ハード', 'ZVSまで'], art: '104',
+  },
+  {
+    key: 'morse', url: '/morse/', kicker: '耳 × 電鍵', title: 'トンツー',
+    desc: 'モールス符号を覚える。画面の電鍵を打つと、盤の上を緑（短点）と赤（長点）の光が走って文字にたどり着く。聞いて当てる・自分で打つ・自由に打つ。',
+    tags: ['コッホ法', '符号のきれいさ', '自由に打つ'], art: '・ー',
+  },
 ];
 
 type QuickLink = { label: string; url: string; icon: string; featured?: boolean; cat?: 'eng' | 'data' | 'other' };
@@ -465,22 +475,29 @@ const favKey = (w: Work) => {
       .game-yoshi{background:linear-gradient(150deg,#1a1040 0%,#3a1250 68%,#5a1446 100%);color:#fff;border-color:#2a1c5c;}
       .game-bingo{background:linear-gradient(150deg,#fffaf0 0%,#f1e8d6 100%);color:var(--text);}
       .game-bingo:hover{border-color:var(--accent);}
+      .game-jisso{background:linear-gradient(150deg,#123a26 0%,#1d5a3a 70%,#2a6e47 100%);color:#fff;border-color:#1f5236;}
+      .game-morse{background:linear-gradient(150deg,#0e1014 0%,#191d26 68%,#252a36 100%);color:#fff;border-color:#2a3040;}
       .game-smith{grid-column:1 / -1;min-height:9.5rem;background:linear-gradient(150deg,#0b1512 0%,#12261f 62%,#1d3a2c 100%);color:#fff;border-color:#1f3d31;}
       .game-kicker{font-family:'JetBrains Mono',monospace;font-size:.68rem;font-weight:700;letter-spacing:.12em;}
       .game-yoshi .game-kicker{color:#3cf2ff;}
       .game-bingo .game-kicker{color:var(--accent);}
       .game-smith .game-kicker{color:#7fe0b0;}
+      .game-jisso .game-kicker{color:#ffd27a;}
+      .game-morse .game-kicker{color:#6fe08a;}
       .game-title{font-size:1.35rem;font-weight:800;line-height:1.25;}
       .game-desc{font-size:.82rem;line-height:1.65;max-width:31em;position:relative;}
       .game-yoshi .game-desc{color:rgba(255,255,255,.82);}
       .game-bingo .game-desc{color:var(--text-muted);}
       .game-smith .game-desc{color:rgba(255,255,255,.82);max-width:46em;}
+      .game-jisso .game-desc,.game-morse .game-desc{color:rgba(255,255,255,.84);}
       .game-tags{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:auto;padding:.7rem 6.2rem 0 0;}
       .game-tag{font-family:'JetBrains Mono',monospace;font-size:.66rem;padding:.14rem .55rem;border-radius:999px;border:1px solid currentColor;opacity:.72;}
       .game-go{position:absolute;right:1.1rem;bottom:1.05rem;font-family:'JetBrains Mono',monospace;font-size:.8rem;font-weight:700;padding:.42rem .85rem;border-radius:999px;}
       .game-yoshi .game-go{background:#ffd23c;color:#1a1040;}
       .game-bingo .game-go{background:var(--accent);color:#fff;}
       .game-smith .game-go{background:#ffd27a;color:#0b1512;}
+      .game-jisso .game-go{background:#ffd27a;color:#123a26;}
+      .game-morse .game-go{background:#e9b949;color:#0e1014;}
       .game-art{position:absolute;right:.9rem;top:.35rem;font-family:'JetBrains Mono',monospace;font-weight:800;font-size:3.4rem;line-height:1;letter-spacing:-.04em;opacity:.13;pointer-events:none;white-space:nowrap;}
       /* よむ・さわる：ティーザーを詰めて並べる */
       .read{margin-bottom:2rem;scroll-margin-top:4.5rem;}

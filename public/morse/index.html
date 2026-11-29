@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<title>トンツー ― モールス符号を覚える盤</title>
+<style>
+:root{
+  --bg:#14161a; --panel:#1c1f24; --panel2:#23272d; --line:#363b43; --text:#e8e2d4; --muted:#8e897f; --faint:#5d5a55;
+  --amber:#e3a23f; --teal:#5fb1ab; --red:#e0664c; --green:#59c36a; --dash:#ef6a3a;
+  --pcb:#101214; --silk:#e9e6dc; --pad:#c9a54e;
+  --sans:"Zen Kaku Gothic New","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overflow-x:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);
+  background-image:radial-gradient(rgba(255,240,210,.035) 1px,transparent 1px);background-size:14px 14px}
+button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+.hidden{display:none!important}
+#app{height:100vh;height:100dvh;max-width:760px;margin:0 auto;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#hud{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:7px 8px 4px}
+.hb{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:14px;min-height:34px}
+#ttl{flex:1;min-width:0;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ttl small{font-weight:500;color:var(--muted);margin-left:4px}
+#score{font-family:var(--mono);font-size:18px;font-weight:700;color:var(--amber);min-width:60px;text-align:right}
+#err{background:#4a1d15;color:#ffd3c6;font-size:12px;padding:4px 8px;font-family:var(--mono)}
+#main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 8px;gap:5px}
+#boardWrap{flex:1 1 0;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#boardBox{position:relative;width:100%;flex:0 0 auto;min-height:0}
+#cBoard{display:block;width:100%;height:100%;touch-action:none}
+#boardOff{flex:1 1 auto;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:13px;border:1px dashed var(--line);border-radius:12px;width:100%}
+#key{flex:0 0 auto;width:100%;height:86px;border-radius:0 0 14px 14px;background:#0c0d0f;border:1px solid #2b2e33;border-top:0;
+  position:relative;touch-action:none;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px}
+#key .pad{width:62%;height:46px;border-radius:10px;background:linear-gradient(#d7b45c,#a9873a);box-shadow:0 3px 0 #6b5422,inset 0 1px 0 rgba(255,255,255,.35);
+  display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:700;color:#2a210d;letter-spacing:.2em;font-size:15px;transition:transform 30ms}
+#key small{font-size:10.5px;color:var(--muted)}
+#key.on .pad{transform:translateY(3px);box-shadow:0 0 0 #6b5422,0 0 18px rgba(227,162,63,.55);background:linear-gradient(#f0cd70,#c19a45)}
+#cTape{display:block;width:100%;height:58px;flex:0 0 auto;border-radius:8px;background:var(--panel)}
+#panel{flex:0 0 auto}
+#info{flex:0 0 auto;min-height:24px;font-family:var(--mono);font-size:11.5px;color:var(--muted);line-height:1.5;padding:2px 2px}
+#info b{color:var(--text);font-weight:600}
+#prompt{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:54px}
+#prompt .tg{font-family:var(--mono);font-size:30px;font-weight:700;letter-spacing:.08em;min-width:44px}
+#prompt .sub{flex:1;min-width:0;font-size:12px;color:var(--muted);line-height:1.45}
+#prompt .sub b{color:var(--text)}
+#prompt .res{font-family:var(--mono);font-size:13px;font-weight:700}
+.good{color:var(--green)!important} .bad{color:var(--red)!important}
+.sbtn{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13px;min-height:44px;white-space:nowrap}
+.sbtn.pri{background:var(--amber);color:#211808;border-color:var(--amber);font-weight:700}
+#answers{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:5px;margin-top:6px}
+#answers button{min-height:48px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;font-family:var(--mono);font-size:20px;font-weight:700}
+#answers button.ok{background:#1f4a2a;border-color:var(--green)}
+#answers button.ng{background:#4d2117;border-color:var(--red)}
+#answers.big button{min-height:64px;font-size:28px}
+#freeOut{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:44px;display:flex;gap:8px;align-items:center}
+#freeText{flex:1;min-width:0;font-family:var(--mono);font-size:19px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;direction:rtl;text-align:left}
+#freeText span{direction:ltr;unicode-bidi:bidi-override}
+#freeText .cur{color:var(--amber)}
+/* overlays */
+.ov{position:fixed;inset:0;z-index:10;background:var(--bg);overflow-y:auto;overflow-x:hidden}
+.ovin{max-width:560px;margin:0 auto;padding:18px 16px 40px}
+.ov h1{font-size:34px;margin:4px 0 2px;letter-spacing:.06em}
+.ov h1 span{font-family:var(--mono);color:var(--amber);font-size:20px;margin-left:8px;letter-spacing:.15em}
+.lead{font-size:13.5px;line-height:1.7;color:var(--muted);margin:4px 0 12px}
+.mbtn{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 7px}
+.mbtn .ic{font-family:var(--mono);font-size:16px;color:var(--amber);width:52px;letter-spacing:.05em}
+.mbtn .nm{flex:1;font-size:15px;font-weight:700;line-height:1.3}
+.mbtn .nm small{display:block;font-weight:400;font-size:11.5px;color:var(--muted);margin-top:2px}
+.mbtn .bt{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right}
+.box{font-size:12.5px;line-height:1.75;background:var(--panel);border:1px dashed var(--line);border-radius:10px;padding:9px 11px;margin-top:10px}
+.box b{color:var(--amber)}
+.set{display:grid;grid-template-columns:7.5em 1fr 4.2em;align-items:center;gap:6px 8px;font-size:13px}
+.set input[type=range]{width:100%;accent-color:var(--amber)}
+.set .v{font-family:var(--mono);font-size:12px;color:var(--amber);text-align:right}
+.chk{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.chk label{display:flex;align-items:center;gap:5px;min-height:34px}
+.chk input{width:18px;height:18px;accent-color:var(--amber)}
+.sec{margin-top:14px}
+.sec h3{font-size:12px;color:var(--muted);letter-spacing:.08em;margin:0 0 6px;font-weight:700}
+.big{font-family:var(--mono);font-size:44px;font-weight:700;margin:2px 0 0;color:var(--amber)}
+.kv{font-size:13px;color:var(--muted);line-height:1.6}
+.kv b{color:var(--text);font-family:var(--mono)}
+.newbest{display:inline-block;background:var(--amber);color:#211808;border-radius:6px;padding:0 6px;font-size:12px;font-weight:700;margin-left:6px}
+.btns{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.btns button{flex:1;min-width:120px;padding:11px 8px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:14px;min-height:46px}
+.btns button.pri{background:var(--amber);color:#211808;border-color:var(--amber);font-weight:700}
+.chars{display:flex;flex-wrap:wrap;gap:4px}
+.chars span{font-family:var(--mono);font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 5px;min-width:44px;text-align:center}
+.chars span i{font-style:normal;color:var(--muted);font-size:10.5px;margin-left:3px}
+.chars span.weak{border-color:var(--red)}
+.chars span.locked{opacity:.35}
+.foot{font-size:11px;color:var(--faint);margin-top:18px;line-height:1.6}
+body.embed #btnHome{display:none}
+@media (min-width:700px){ #key{height:96px} }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <button class="hb" id="btnHome" aria-label="はじめの画面へ">≡</button>
+    <div id="ttl">トンツー</div>
+    <button class="hb" id="btnSet" aria-label="設定">設定</button>
+    <div id="score"></div>
+  </div>
+  <div id="err" class="hidden"></div>
+  <div id="main">
+    <div id="panel"></div>
+    <div id="boardWrap">
+      <div id="boardBox"><canvas id="cBoard"></canvas></div>
+      <div id="boardOff" class="hidden">盤は隠してある（耳だけで練習）</div>
+      <div id="key" role="button" aria-label="電鍵"><div class="pad">KEY</div><small>押している間 ON ／ スペースキー</small></div>
+    </div>
+    <canvas id="cTape"></canvas>
+    <div id="info"></div>
+  </div>
+</div>
+
+<div id="ovStart" class="ov hidden"><div class="ovin">
+  <h1>トンツー<span>ー・ー・</span></h1>
+  <div class="lead">モールス符号を、耳と指で覚える盤。電鍵を押すと、根から打った符号の道が一つずつ点く。<b style="color:var(--green)">丸</b>は短点（トン）、<b style="color:var(--dash)">四角</b>は長点（ツー）。</div>
+  <button class="mbtn" data-go="listen"><span class="ic">))) </span><span class="nm">聞く<small>鳴った文字を当てる。コッホ法で 2 文字から 1 文字ずつ増える</small></span><span class="bt" id="bestListen"></span></button>
+  <button class="mbtn" data-go="type"><span class="ic">-.-</span><span class="nm">打つ<small>出た文字を電鍵で打つ。正しさと符号のきれいさ</small></span><span class="bt" id="bestType"></span></button>
+  <button class="mbtn" data-go="free"><span class="ic">...</span><span class="nm">自由に打つ<small>点数なし。打った文字が流れる。盤を眺める場所</small></span><span class="bt"></span></button>
+  <div class="sec"><h3>いま習っている文字（コッホ法の順）</h3><div class="chars" id="progChars"></div></div>
+  <div class="box">
+    <b>時間の決まり</b>（PARIS 基準）：短点 1 単位 ＝ 1.2÷WPM 秒。長点 3、符号内の間 1、文字間 3、語間 7。<br>
+    <b>聞く</b>は文字の中を設定の速さ（既定 20 WPM）のまま、文字と文字の間だけを延ばす（ファーンズワース、既定 実効 10 WPM）。<br>
+    <b>採点</b>：正解で加点（速さ・連続）、誤答は減点。減点は「当てずっぽうの期待値が 0 以下」になる大きさに毎問自動で決まる。
+  </div>
+  <div class="foot">盤に載っているのは A〜Z の 26 文字。数字と記号は盤の外に符号で出る。符号表は国際モールス（欧文）。</div>
+</div></div>
+
+<div id="ovSet" class="ov hidden"><div class="ovin">
+  <h1 style="font-size:24px">設定</h1>
+  <div class="set">
+    <span>文字の速さ</span><input type="range" id="sWpm" min="5" max="40" step="1"><span class="v" id="vWpm"></span>
+    <span>実効の速さ</span><input type="range" id="sEff" min="5" max="40" step="1"><span class="v" id="vEff"></span>
+    <span>音の高さ</span><input type="range" id="sFreq" min="400" max="900" step="10"><span class="v" id="vFreq"></span>
+    <span>音量</span><input type="range" id="sVol" min="0" max="100" step="1"><span class="v" id="vVol"></span>
+  </div>
+  <div class="chk">
+    <label><input type="checkbox" id="sMute">消音</label>
+    <label><input type="checkbox" id="sAdapt">打ち手の速さに追従</label>
+    <label><input type="checkbox" id="sBoard">盤を見せる</label>
+  </div>
+  <div class="box">実効の速さは「聞く」で文字と文字の間を延ばす量（文字の速さ以上にすると延ばさない）。追従を切ると、復号のしきい値は文字の速さから決まる固定値になる。</div>
+  <div class="btns"><button class="pri" id="btnSetOk">閉じる</button><button id="btnTest">音を試す</button></div>
+</div></div>
+
+<div id="ovResult" class="ov hidden"><div class="ovin">
+  <div class="kv" id="rsMode"></div>
+  <div class="big" id="rsScore"></div>
+  <div class="kv" id="rsBreak"></div>
+  <div class="kv" id="rsBest"></div>
+  <div class="sec"><h3>文字ごとの正答率（赤枠＝苦手、多めに出る）</h3><div class="chars" id="rsChars"></div></div>
+  <div class="btns">
+    <button class="pri" id="btnAgain">もう一度</button>
+    <button id="btnBack">はじめの画面</button>
+    <button id="btnShare">X でシェア</button>
+  </div>
+</div></div>
+
+<script id="core">
+// ===== core：符号・時間・復号・採点・出題・盤のデータ。DOM に触らない（test_core.js が Node で読む） =====
+var MORSE = (function(){
+'use strict';
+var SITE_URL = 'https://tnks1407.com/morse/';   // 共有文の末尾に付ける URL（空なら付けない）
+
+// ---- 国際モールス（欧文）。正はこの表一つ ----
+var TABLE = [
+  ['A','.-'],['B','-...'],['C','-.-.'],['D','-..'],['E','.'],['F','..-.'],['G','--.'],['H','....'],['I','..'],['J','.---'],
+  ['K','-.-'],['L','.-..'],['M','--'],['N','-.'],['O','---'],['P','.--.'],['Q','--.-'],['R','.-.'],['S','...'],['T','-'],
+  ['U','..-'],['V','...-'],['W','.--'],['X','-..-'],['Y','-.--'],['Z','--..'],
+  ['1','.----'],['2','..---'],['3','...--'],['4','....-'],['5','.....'],['6','-....'],['7','--...'],['8','---..'],['9','----.'],['0','-----'],
+  ['.','.-.-.-'],[',','--..--'],['?','..--..'],['/','-..-.'],['=','-...-']
+];
+var CODE = {}, CHAR = {};
+TABLE.forEach(function(r){ CODE[r[0]] = r[1]; CHAR[r[1]] = r[0]; });
+
+// コッホ法の順番：記憶による LCWO の並び（原典との照合はしていない）
+var KOCH = 'KMURESNAPTLWI.JZ=FOY,VG5/Q92H38B?47C1D60X'.split('');
+var KOCH_START = 2, KOCH_WIN = 20, KOCH_ACC = 0.9;   // 2 文字から。直近 20 問の正答率が 90% を超えたら 1 文字追加
+
+// ---- 時間（PARIS 基準） ----
+function unitMs(wpm){ return 1200 / wpm; }
+// ファーンズワース：文字の中は charWpm の単位のまま。1 語（PARIS＝50 単位）のうち間の 19 単位分
+// （文字間 3×4＋語間 7）だけを延ばして、1 語が 60/effWpm 秒になるようにする。
+//   ta = 60/s − 37.2/c [s]（37.2/c ＝ 文字の中 31 単位の時間）、文字間 = 3·ta/19、語間 = 7·ta/19
+function timing(charWpm, effWpm){
+  var c = charWpm, s = (effWpm == null || effWpm >= c) ? c : effWpm, u = unitMs(c);
+  var t = { u:u, dot:u, dash:3*u, intra:u, charGap:3*u, wordGap:7*u, charWpm:c, effWpm:s };
+  if (s < c){ var ta = (60*c - 37.2*s) / (s*c) * 1000; t.charGap = 3*ta/19; t.wordGap = 7*ta/19; }
+  return t;
+}
+// 文 → キーイング列 [{on, ms, kind, ch}]。表に無い文字は飛ばして skipped に返す
+function schedule(text, tm){
+  var words = String(text).toUpperCase().trim().split(/\s+/).filter(Boolean), segs = [], skipped = [];
+  words.forEach(function(w, wi){
+    var cs = w.split('').filter(function(c){ if (CODE[c]) return true; skipped.push(c); return false; });
+    if (!cs.length) return;
+    if (segs.length) segs.push({on:false, ms:tm.wordGap, kind:'word'});
+    cs.forEach(function(c, ci){
+      if (ci) segs.push({on:false, ms:tm.charGap, kind:'char'});
+      CODE[c].split('').forEach(function(sym, j){
+        if (j) segs.push({on:false, ms:tm.intra, kind:'intra', ch:c});
+        segs.push({on:true, ms: sym === '.' ? tm.dot : tm.dash, kind: sym === '.' ? 'dot' : 'dash', ch:c});
+      });
+    });
+  });
+  return { segs:segs, skipped:skipped };
+}
+function totalMs(segs){ var s = 0; segs.forEach(function(x){ s += x.ms; }); return s; }
+
+// ---- 包絡（クリック音を出さない） ----
+var RISE_MS = 5;      // 立上り・立下り
+var LIVE_TAU_MS = 1.2; // 電鍵の生音は setTargetAtTime（時定数 1.2 ms、5 ms で 98%）
+function raisedCos(n){ var a = []; for (var i = 0; i < n; i++) a.push(0.5 - 0.5*Math.cos(Math.PI * i / (n-1))); return a; }
+
+// ---- 復号 ----
+// しきい値（u＝いまの単位長）：押した長さ < 2u なら短点、≥ 2u なら長点。
+// 離した長さ < 2u は符号内の間、≥ 2u で文字の区切り、≥ 5u で語の区切り。
+// 追従：要素を一つ判定するたびに、その要素から見た単位（短点なら d、長点なら d/3）へ u を寄せる。
+//   u ← u + α·(sample − u)、α = 0.25、u は 5〜50 WPM の範囲に止める。
+var ADAPT_ALPHA = 0.25, ADAPT_MIN_WPM = 5, ADAPT_MAX_WPM = 50;
+function adaptUnit(u, dur, sym, alpha){
+  var a = alpha == null ? ADAPT_ALPHA : alpha, sample = sym === '.' ? dur : dur / 3;
+  var nu = u + a * (sample - u);
+  return Math.min(unitMs(ADAPT_MIN_WPM), Math.max(unitMs(ADAPT_MAX_WPM), nu));
+}
+function makeDecoder(opt){
+  var d = { u:unitMs(opt.wpm), adapt:!!opt.adapt, isDown:false, tDown:0, tUp:null, code:'', pendWord:false };
+  d.tick = function(t){
+    var ev = [];
+    if (d.isDown || d.tUp == null) return ev;
+    var g = t - d.tUp;
+    if (d.code && g >= 2*d.u){ ev.push({type:'char', code:d.code, ch:CHAR[d.code] || null, t:t}); d.code = ''; d.pendWord = true; }
+    if (d.pendWord && g >= 5*d.u){ ev.push({type:'word', t:t}); d.pendWord = false; }
+    return ev;
+  };
+  d.down = function(t){
+    if (d.isDown) return [];
+    var ev = d.tick(t);
+    if (d.code && d.tUp != null) ev.push({type:'gap', ms:t - d.tUp, t:t});
+    d.isDown = true; d.tDown = t; ev.push({type:'down', t:t});
+    return ev;
+  };
+  d.up = function(t){
+    if (!d.isDown) return [];
+    var dur = t - d.tDown, sym = dur < 2*d.u ? '.' : '-';
+    if (d.adapt) d.u = adaptUnit(d.u, dur, sym);
+    d.code += sym; d.isDown = false; d.tUp = t;
+    return [{type:'el', sym:sym, ms:dur, t:t, code:d.code}];
+  };
+  d.flush = function(t){ return d.tick(t + 100*d.u); };
+  return d;
+}
+// キーイング列をそのまま復号器へ流す（検算とデモ用）
+function runDecode(segs, opt, t0){
+  var dec = makeDecoder(opt), t = t0 || 0, out = '', ev = [];
+  function take(es){ es.forEach(function(e){ ev.push(e); if (e.type === 'char') out += e.ch || '#'; if (e.type === 'word') out += ' '; }); }
+  segs.forEach(function(s){ if (s.on){ take(dec.down(t)); t += s.ms; take(dec.up(t)); } else t += s.ms; });
+  take(dec.flush(t));
+  return { text: out.trim(), events: ev, u: dec.u, tEnd: t };
+}
+
+// ---- 符号のきれいさ ----
+function mean(a){ var s = 0; a.forEach(function(x){ s += x; }); return s / a.length; }
+function quality(marks, gaps){
+  var dots = marks.filter(function(m){ return m.sym === '.'; }).map(function(m){ return m.ms; });
+  var dashes = marks.filter(function(m){ return m.sym === '-'; }).map(function(m){ return m.ms; });
+  var r = { nDot:dots.length, nDash:dashes.length, ratio:null, dotCv:null, gapRatio:null, uEst:null, score:null };
+  if (!marks.length) return r;
+  var sum = 0; dots.forEach(function(x){ sum += x; }); dashes.forEach(function(x){ sum += x; });
+  r.uEst = sum / (dots.length + 3*dashes.length);
+  if (dots.length && dashes.length) r.ratio = mean(dashes) / mean(dots);
+  if (dots.length >= 2){ var m = mean(dots), v = 0; dots.forEach(function(x){ v += (x-m)*(x-m); }); r.dotCv = Math.sqrt(v / dots.length) / m; }
+  if (gaps && gaps.length){ var ref = dots.length ? mean(dots) : mean(dashes) / 3; r.gapRatio = mean(gaps) / ref; }
+  // 100 点から：長短比のずれ |ln(比/3)|×120、短点のばらつき CV×100、間の比のずれ |ln(間/短点)|×60
+  var s = 100;
+  if (r.ratio != null) s -= 120 * Math.abs(Math.log(r.ratio / 3));
+  if (r.dotCv != null) s -= 100 * r.dotCv;
+  if (r.gapRatio != null) s -= 60 * Math.abs(Math.log(r.gapRatio));
+  r.score = Math.max(0, Math.min(100, Math.round(s)));   // 測れる物が何も無い（E・T 一打）は 100
+  return r;
+}
+
+// ---- 採点 ----
+var SC = { base:100, speedMax:50, rtFull:3000, streakStep:5, streakMax:50, qualMax:50, wpmLo:5, wpmHi:30,
+           listenQ:20, typeQ:10 };
+function gainMax(mode){ return SC.base + SC.speedMax + SC.streakMax + (mode === 'type' ? SC.qualMax : 0); }
+function clamp01(x){ return Math.max(0, Math.min(1, x)); }
+function speedListen(rtMs, replays){ return replays > 0 ? 0 : Math.round(SC.speedMax * clamp01(1 - rtMs / SC.rtFull)); }
+function speedType(wpm){ return Math.round(SC.speedMax * clamp01((wpm - SC.wpmLo) / (SC.wpmHi - SC.wpmLo))); }
+// 誤答の減点 W：出題の分布で一番出やすい答えの確率を p とすると、「いつもそれを答える」の期待値
+//   p·G − (1−p)·W ≤ 0 となる最小の整数 W = ceil(G·p/(1−p))。G は加点の上限（速さ・連続も満額）。
+//   どんな当てずっぽうも「決め打ち」の混ぜ合わせなので、期待値は ≤ 0。
+function penaltyFor(dist, mode){
+  var p = 0; dist.forEach(function(d){ if (d.p > p) p = d.p; });
+  if (p >= 1) return gainMax(mode);
+  return Math.ceil(gainMax(mode) * p / (1 - p) - 1e-9);
+}
+function gain(o){
+  if (!o.correct) return -o.penalty;
+  var g = SC.base + (o.speed || 0) + Math.min((o.streak || 0) * SC.streakStep, SC.streakMax);
+  if (o.mode === 'type') g += Math.round(SC.qualMax * (o.qual == null ? 100 : o.qual) / 100);
+  return g;
+}
+
+// ---- 出題の重み（苦手を多めに） ----
+// 文字ごとの誤り率 e = (誤り+1)/(回数+2)（未出題は 0.5）。重み w = 1 + 2e、いちばん新しく増えた文字は ×1.5（3 文字以上のとき）。
+// 出題確率は 一様 と 重み比例 の半々：p = 0.5/k + 0.5·w/Σw（苦手に寄せすぎて減点が重くならないように）
+function charWeight(st, newest){ var n = st ? st.n : 0, ok = st ? st.ok : 0, e = (n - ok + 1) / (n + 2); return (1 + 2*e) * (newest ? 1.5 : 1); }
+function poolDist(level, stats){
+  var chars = KOCH.slice(0, level), k = chars.length, ws = chars.map(function(c, i){ return charWeight(stats[c], k >= 3 && i === k - 1); });
+  var sw = 0; ws.forEach(function(w){ sw += w; });
+  return chars.map(function(c, i){ return { t:c, p: 0.5/k + 0.5*ws[i]/sw }; });
+}
+// 打つ：慣れたら（習った文字が 6 以上で、作れる語が 3 つ以上）3 割の確率で短い語
+var WORDS = ['AT','IT','IS','TO','SO','NO','ON','AN','AS','ME','WE','US','UP','OK','GO','DO','BE','HE','IN','OR',
+             'THE','AND','ARE','NOT','TEN','SEE','RUN','SUN','KEY','TOP','RED','SKY','SEA','ONE','TWO','SIX','MAP','PEN','JAM','ZOO'];
+function typeDist(level, stats){
+  var cs = KOCH.slice(0, level), set = {}; cs.forEach(function(c){ set[c] = 1; });
+  var ws = level >= 6 ? WORDS.filter(function(w){ return w.split('').every(function(c){ return set[c]; }); }) : [];
+  var q = ws.length >= 3 ? 0.3 : 0, base = poolDist(level, stats);
+  var d = base.map(function(x){ return { t:x.t, p:(1-q)*x.p }; });
+  ws.forEach(function(w){ d.push({ t:w, p:q/ws.length }); });
+  return d;
+}
+function pick(dist, r){ var a = 0; for (var i = 0; i < dist.length; i++){ a += dist[i].p; if (r < a) return dist[i].t; } return dist[dist.length-1].t; }
+function updStats(stats, ch, ok){
+  var s = stats[ch] || { n:0, ok:0 }; s = { n:s.n + 1, ok:s.ok + (ok ? 1 : 0) };
+  if (s.n > 20){ s.ok = s.ok * 20 / s.n; s.n = 20; }   // 古い成績は薄める（およそ直近 20 回）
+  stats[ch] = s; return stats;
+}
+function kochAdvance(prog, ok){
+  var win = (prog.win || []).concat([ok ? 1 : 0]).slice(-KOCH_WIN), lv = prog.level, up = false;
+  var c = 0; win.forEach(function(x){ c += x; });
+  if (win.length >= KOCH_WIN && c / win.length > KOCH_ACC && lv < KOCH.length){ lv++; win = []; up = true; }
+  return { level:lv, win:win, up:up };
+}
+
+// ---- 盤（A〜Z）。親＝符号から最後の 1 打を取った物、形＝最後の 1 打（丸＝短点、四角＝長点）。
+//      ここで手で与えるのは座標だけ（盤の座標系 100 × 112、根は上の中央） ----
+var BOARD_W = 100, BOARD_H = 112, ROOT = { x:50, y:9 };
+var POS = {
+  E:[62,21], I:[74,21], S:[85.5,21], H:[96,21],
+  T:[38,21], M:[26,21], O:[14,21],
+  U:[74,35], F:[74,49], V:[85.5,35],
+  G:[26,35], Z:[26,49], Q:[14,35],
+  A:[62,60], W:[62,74], J:[62,88], R:[74,60], L:[86,60], P:[74,74],
+  N:[38,60], D:[38,84], B:[38,96], K:[26,60], Y:[14,60], C:[26,72], X:[26,84]
+};
+function buildBoard(){
+  var nodes = {};
+  TABLE.forEach(function(r){
+    var ch = r[0], code = r[1]; if (!POS[ch]) return;
+    var pc = code.slice(0, -1), last = code.slice(-1);
+    nodes[code] = { ch:ch, code:code, parent:pc, shape: last === '.' ? 'round' : 'square', x:POS[ch][0], y:POS[ch][1] };
+  });
+  // 枝の道筋：根からは真下へ降りて横へ。ほかは縦か横の一直線
+  Object.keys(nodes).forEach(function(c){
+    var n = nodes[c], p = n.parent === '' ? ROOT : nodes[n.parent];
+    n.px = p.x; n.py = p.y;
+    n.wire = n.parent === '' ? [[ROOT.x, ROOT.y], [ROOT.x, n.y], [n.x, n.y]] : [[p.x, p.y], [n.x, n.y]];
+    n.horiz = n.wire[n.wire.length-2][1] === n.y;   // 入ってくる線が横なら横長の四角
+  });
+  return nodes;
+}
+var BOARD = buildBoard();
+// 根から盤の上をたどった道。表に無い／盤に無い所で止まる
+function boardPath(code){
+  var p = [], miss = null;
+  for (var i = 1; i <= code.length; i++){ var n = BOARD[code.slice(0, i)]; if (!n){ miss = code.slice(0, i); break; } p.push(n); }
+  return { nodes:p, miss:miss, onBoard: !miss, inTable: !!CHAR[code], prefixOk: Object.keys(CHAR).some(function(c){ return c.indexOf(code) === 0; }) };
+}
+// 二分木（短点＝0、長点＝1 で根から下る）に全符号を置いて衝突が無いか
+function trieCheck(){
+  var tr = {}, coll = [];
+  TABLE.forEach(function(r){ if (tr[r[1]]) coll.push(r[0] + '/' + tr[r[1]]); else tr[r[1]] = r[0]; });
+  return coll;
+}
+
+// ---- 保存（localStorage）。壊れていても既定値で起動 ----
+var DEFAULT_SET = { wpm:20, eff:10, freq:600, vol:60, mute:false, adapt:true, board:true };
+function numIn(v, lo, hi){ return typeof v === 'number' && isFinite(v) && v >= lo && v <= hi; }
+function parseSave(str){
+  var out = { level:KOCH_START, win:[], stats:{}, best:{ listen:null, type:null }, set:JSON.parse(JSON.stringify(DEFAULT_SET)) };
+  if (typeof str !== 'string' || !str) return out;
+  var o; try { o = JSON.parse(str); } catch(e){ return out; }
+  if (!o || typeof o !== 'object') return out;
+  if (numIn(o.level, KOCH_START, KOCH.length) && Math.floor(o.level) === o.level) out.level = o.level;
+  if (Array.isArray(o.win)) out.win = o.win.filter(function(x){ return x === 0 || x === 1; }).slice(-KOCH_WIN);
+  if (o.stats && typeof o.stats === 'object') for (var k in o.stats){
+    var s = o.stats[k]; if (CODE[k] && s && numIn(s.n, 0, 1e6) && numIn(s.ok, 0, s.n)) out.stats[k] = { n:s.n, ok:s.ok }; }
+  if (o.best && typeof o.best === 'object') ['listen','type'].forEach(function(m){ if (numIn(o.best[m], -1e7, 1e7) && Math.floor(o.best[m]) === o.best[m]) out.best[m] = o.best[m]; });
+  var st = o.set;
+  if (st && typeof st === 'object'){
+    if (numIn(st.wpm, 5, 40)) out.set.wpm = Math.round(st.wpm);
+    if (numIn(st.eff, 5, 40)) out.set.eff = Math.round(st.eff);
+    if (numIn(st.freq, 400, 900)) out.set.freq = Math.round(st.freq);
+    if (numIn(st.vol, 0, 100)) out.set.vol = Math.round(st.vol);
+    ['mute','adapt','board'].forEach(function(b){ if (typeof st[b] === 'boolean') out.set[b] = st[b]; });
+  }
+  return out;
+}
+function shareText(mode, score, level){
+  return 'トンツー「' + (mode === 'listen' ? '聞く' : '打つ') + '」で ' + score + ' 点（コッホ ' + level + ' 文字目）#トンツー' + (SITE_URL ? ' ' + SITE_URL : '');
+}
+// ランキングはまだ繋がない（stub）
+function submitRanking(){ return { ok:false, reason:'not connected' }; }
+
+return { SITE_URL:SITE_URL, TABLE:TABLE, CODE:CODE, CHAR:CHAR, KOCH:KOCH, KOCH_START:KOCH_START, KOCH_WIN:KOCH_WIN, KOCH_ACC:KOCH_ACC,
+  unitMs:unitMs, timing:timing, schedule:schedule, totalMs:totalMs, RISE_MS:RISE_MS, LIVE_TAU_MS:LIVE_TAU_MS, raisedCos:raisedCos,
+  ADAPT_ALPHA:ADAPT_ALPHA, adaptUnit:adaptUnit, makeDecoder:makeDecoder, runDecode:runDecode, quality:quality,
+  SC:SC, gainMax:gainMax, speedListen:speedListen, speedType:speedType, penaltyFor:penaltyFor, gain:gain,
+  charWeight:charWeight, poolDist:poolDist, typeDist:typeDist, WORDS:WORDS, pick:pick, updStats:updStats, kochAdvance:kochAdvance,
+  BOARD_W:BOARD_W, BOARD_H:BOARD_H, ROOT:ROOT, POS:POS, BOARD:BOARD, boardPath:boardPath, trieCheck:trieCheck,
+  DEFAULT_SET:DEFAULT_SET, parseSave:parseSave, shareText:shareText, submitRanking:submitRanking };
+})();
+</script>
+
+<script id="audio">
+// ===== 音：画面と検査（?audiotest=1）で同じ関数を使う =====
+var TONE = (function(){
+  var M = MORSE;
+  // 予定どおり鳴らす（聞く）。要素の音は t0..t1。50% 点が t0, t1 に来るよう、包絡は前後に RISE/2 ずつはみ出す
+  function schedulePlay(param, segs, t0){
+    var R = M.RISE_MS / 1000, n = 64, up = new Float32Array(M.raisedCos(n)), dn = new Float32Array(n);
+    for (var i = 0; i < n; i++) dn[i] = up[n-1-i];
+    var t = t0;
+    param.setValueAtTime(0, Math.max(0, t0 - R));
+    segs.forEach(function(s){
+      var d = s.ms / 1000;
+      if (s.on){ param.setValueCurveAtTime(up, t - R/2, R); param.setValueCurveAtTime(dn, t + d - R/2, R); }
+      t += d;
+    });
+    return t;
+  }
+  function liveKey(param, on, t){
+    param.cancelScheduledValues(t);
+    param.setTargetAtTime(on ? 1 : 0, t, M.LIVE_TAU_MS / 1000);
+  }
+  return { schedulePlay:schedulePlay, liveKey:liveKey };
+})();
+</script>
+
+<script>
+// ===== UI =====
+if (window.self !== window.top) document.body.classList.add('embed');
+var $ = function(s){ return document.querySelector(s); };
+function showErr(msg){ var e = $('#err'); if (!e) return; e.textContent = '起動エラー: ' + msg; e.classList.remove('hidden'); }
+window.addEventListener('error', function(ev){ showErr(ev.message || String(ev)); });
+var M = MORSE;
+function qp(k){ var m = new RegExp('[?&]' + k + '=([^&#]*)').exec(location.search); return m ? decodeURIComponent(m[1]) : null; }
+function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+var LS_KEY = 'tontsu.v1';
+function persist(){ if (S.demo) return; lsSet(LS_KEY, JSON.stringify(S.save)); }
+
+var S = { save:null, mode:null, dec:null, q:null, round:null, path:'', lit:null, bad:false, marks:[], charsOnTape:[],
+          freeText:'', keyDown:false, demo:null, demoNow:null, playing:false, flash:0 };
+function now(){ return S.demoNow != null ? S.demoNow : performance.now(); }
+function tm(){ return M.timing(S.save.set.wpm, S.save.set.eff); }
+
+// ---- 音 ----
+var AC = null, osc = null, keyG = null, playG = null, master = null;
+function ensureAudio(){
+  try {
+    if (!AC){
+      var C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      AC = new C(); osc = AC.createOscillator(); osc.type = 'sine';
+      keyG = AC.createGain(); playG = AC.createGain(); master = AC.createGain();
+      keyG.gain.value = 0; playG.gain.value = 0;
+      osc.connect(keyG); osc.connect(playG); keyG.connect(master); playG.connect(master); master.connect(AC.destination);
+      osc.start(); applyAudioSet();
+    }
+    if (AC.state === 'suspended') AC.resume();
+  } catch(e){}
+}
+function applyAudioSet(){ if (!AC) return; var st = S.save.set; osc.frequency.setValueAtTime(st.freq, AC.currentTime); master.gain.setTargetAtTime(st.mute ? 0 : Math.pow(st.vol/100, 2) * 0.5, AC.currentTime, 0.01); }
+function stopPlay(){ if (!AC) return; var t = AC.currentTime; try { playG.gain.cancelScheduledValues(t + 0.0001); playG.gain.setTargetAtTime(0, t + M.RISE_MS/1000 + 0.001, 0.002); } catch(e){} S.playing = false; }
+// 文字を鳴らす。終わる時刻（performance.now 基準）で cb
+function playText(text, cb){
+  ensureAudio();
+  var sc = M.schedule(text, tm()), dur = M.totalMs(sc.segs);
+  if (!AC){ setTimeout(function(){ cb && cb(); }, dur + 150); return; }
+  stopPlay();
+  var t0 = AC.currentTime + 0.06;
+  try { playG.gain.cancelScheduledValues(t0 - 0.01); TONE.schedulePlay(playG.gain, sc.segs, t0); } catch(e){}
+  S.playing = true;
+  var id = S.playId = (S.playId || 0) + 1;
+  setTimeout(function(){ if (S.playId !== id) return; S.playing = false; cb && cb(); }, dur + 60 + 10);
+}
+
+// ---- 電鍵 ----
+function keyDown(){
+  if (S.keyDown) return; S.keyDown = true; $('#key').classList.add('on');
+  ensureAudio(); if (AC) TONE.liveKey(keyG.gain, true, AC.currentTime);
+  feed(S.dec.down(now()));
+}
+function keyUp(){
+  if (!S.keyDown) return; S.keyDown = false; $('#key').classList.remove('on');
+  if (AC) TONE.liveKey(keyG.gain, false, AC.currentTime);
+  feed(S.dec.up(now()));
+}
+(function(){
+  var k = $('#key'), pid = null;
+  k.addEventListener('pointerdown', function(e){ e.preventDefault(); pid = e.pointerId; try { k.setPointerCapture(pid); } catch(_){} keyDown(); });
+  function rel(e){ if (pid != null && e.pointerId !== pid) return; pid = null; keyUp(); }
+  k.addEventListener('pointerup', rel); k.addEventListener('pointercancel', rel); k.addEventListener('lostpointercapture', rel);
+  window.addEventListener('pointerup', function(){ if (S.keyDown && pid == null) keyUp(); });
+  k.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  window.addEventListener('keydown', function(e){
+    if (e.code !== 'Space' && e.key !== ' ') return;
+    if (!$('#ovSet').classList.contains('hidden') || !$('#ovStart').classList.contains('hidden') || !$('#ovResult').classList.contains('hidden')) return;
+    e.preventDefault(); if (e.repeat) return;
+    if (S.mode === 'type' || S.mode === 'free') keyDown(); else if (S.mode === 'listen') replay();
+  });
+  window.addEventListener('keyup', function(e){ if (e.code === 'Space' || e.key === ' '){ e.preventDefault(); keyUp(); } });
+  window.addEventListener('blur', keyUp);
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) keyUp(); });
+  document.addEventListener('pointerdown', ensureAudio, true);
+})();
+
+// ---- 復号の出来事 ----
+function feed(evs){ evs.forEach(onEv); }
+function onEv(e){
+  if (e.type === 'down'){
+    if (S.mode === 'type' && S.q && S.q.done) nextType();
+    if (S.mode === 'type' && S.q && S.q.tFirst == null) S.q.tFirst = e.t;
+    S.marks.push({ t0:e.t, t1:null }); S.lit = null; S.bad = false;
+  } else if (e.type === 'el'){
+    var mk = S.marks[S.marks.length-1]; if (mk && mk.t1 == null){ mk.t1 = e.t; mk.sym = e.sym; }
+    S.path = e.code; var bp = M.boardPath(S.path); S.bad = !bp.prefixOk;
+    if (S.mode === 'type' && S.q && !S.q.done) S.q.el.push({ sym:e.sym, ms:e.ms });
+  } else if (e.type === 'gap'){
+    if (S.mode === 'type' && S.q && !S.q.done) S.q.gaps.push(e.ms);
+  } else if (e.type === 'char'){
+    S.lit = { code:e.code, ch:e.ch, t:e.t }; S.path = ''; S.bad = false;
+    var c0 = S.marks.filter(function(m){ return m.cIdx == null && m.t1 != null; });
+    if (c0.length){ c0.forEach(function(m){ m.cIdx = 1; }); S.charsOnTape.push({ t0:c0[0].t0, t1:c0[c0.length-1].t1, ch:e.ch || '?' }); }
+    if (S.mode === 'free'){ S.freeText += e.ch || '?'; renderFree(); }
+    if (S.mode === 'type' && S.q && !S.q.done){ S.q.got.push(e.ch || '?'); S.q.gotCodes.push(e.code); if (S.q.got.length >= S.q.target.length) judgeType(); else renderType(); }
+  } else if (e.type === 'word'){
+    if (S.mode === 'free'){ S.freeText += ' '; renderFree(); }
+  }
+  if (S.marks.length > 400) S.marks = S.marks.slice(-300);
+  if (S.charsOnTape.length > 200) S.charsOnTape = S.charsOnTape.slice(-150);
+}
+
+// ---- 盤を描く ----
+var cB = $('#cBoard'), cT = $('#cTape');
+function fitCanvas(c){ var r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (c.width !== w || c.height !== h){ c.width = w; c.height = h; } return { w:r.width, h:r.height, dpr:dpr }; }
+function rr(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x+r, y); g.arcTo(x+w, y, x+w, y+h, r); g.arcTo(x+w, y+h, x, y+h, r); g.arcTo(x, y+h, x, y, r); g.arcTo(x, y, x+w, y, r); g.closePath(); }
+function drawBoard(){
+  if (!S.save.set.board) return;
+  var f = fitCanvas(cB), g = cB.getContext('2d'); g.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
+  g.clearRect(0, 0, f.w, f.h);
+  // 盤は縦横比を保って、下端（電鍵）に寄せる
+  // 盤の面は座標 (−1..103) × (0..112)：右端の H に余白を残す
+  var BW = M.BOARD_W + 4, sc = Math.min(f.w / BW, f.h / M.BOARD_H), bw = BW * sc, bh = M.BOARD_H * sc, ox = (f.w - bw) / 2, oy = f.h - bh;
+  var X = function(x){ return ox + (x + 1) * sc; }, Y = function(y){ return oy + y * sc; };
+  g.fillStyle = '#101214'; rr(g, ox, oy, bw, bh + (S.mode === 'listen' || !S.mode ? -1 : 20), Math.min(14, 4*sc)); g.fill();
+  g.strokeStyle = '#2b2e33'; g.lineWidth = 1; g.stroke();
+  // 取付け穴
+  g.fillStyle = '#1d2024'; [[3,4],[99,4]].forEach(function(p){ g.beginPath(); g.arc(X(p[0]), Y(p[1]), 1.6*sc, 0, 7); g.fill(); });
+  // 光らせる道
+  var code = S.path || (S.lit ? S.lit.code : ''), bp = M.boardPath(code), lit = {};
+  if (!S.bad) bp.nodes.forEach(function(n){ lit[n.code] = 1; });
+  var confirmed = !S.path && S.lit;
+  // 線（白いシルク）
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  Object.keys(M.BOARD).forEach(function(c){
+    var n = M.BOARD[c]; g.beginPath(); n.wire.forEach(function(p, i){ i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])); });
+    g.strokeStyle = lit[c] ? 'rgba(255,214,150,.95)' : 'rgba(233,230,220,.55)'; g.lineWidth = lit[c] ? Math.max(2, .7*sc) : Math.max(1, .35*sc); g.stroke();
+  });
+  // 根：アンテナの記号
+  var rx = X(M.ROOT.x), ry = Y(M.ROOT.y), a = 3.2*sc;
+  g.strokeStyle = '#e9e6dc'; g.lineWidth = Math.max(1.2, .45*sc);
+  g.beginPath(); g.moveTo(rx, ry + a*.2); g.lineTo(rx, ry - a*1.1); g.moveTo(rx - a, ry - a*1.1); g.lineTo(rx, ry); g.lineTo(rx + a, ry - a*1.1); g.lineTo(rx - a, ry - a*1.1); g.stroke();
+  // 節（LED）
+  var fs = Math.max(10, 3.7*sc);
+  Object.keys(M.BOARD).forEach(function(c){
+    var n = M.BOARD[c], x = X(n.x), y = Y(n.y), on = !!lit[c], col = n.shape === 'round' ? '#59c36a' : '#ef6a3a';
+    var isEnd = on && c === code;
+    g.save();
+    if (on){ g.shadowColor = col; g.shadowBlur = isEnd ? 4.5*sc : 2.5*sc; }
+    g.beginPath();
+    if (n.shape === 'round') g.arc(x, y, 3.5*sc, 0, 7);
+    else if (n.horiz) rr(g, x - 4.4*sc, y - 2.9*sc, 8.8*sc, 5.8*sc, .9*sc);
+    else rr(g, x - 2.9*sc, y - 4.4*sc, 5.8*sc, 8.8*sc, .9*sc);
+    g.fillStyle = on ? col : '#1b1e22'; g.fill();
+    g.restore();
+    g.lineWidth = Math.max(1, .35*sc); g.strokeStyle = on ? (isEnd ? '#fff' : col) : 'rgba(233,230,220,.8)'; g.stroke();
+    g.fillStyle = on ? '#0d0f10' : '#e9e6dc'; g.font = '700 ' + fs + 'px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n.ch, x, y + .2*sc);
+  });
+  // 中央の表示窓：いまの符号と確定した文字
+  var wx = X(50), wy = Y(30), ww = 14*sc, wh = 21*sc;
+  g.fillStyle = '#07120a'; rr(g, wx - ww/2, wy, ww, wh, 1.2*sc); g.fill(); g.strokeStyle = 'rgba(233,230,220,.35)'; g.lineWidth = 1; g.stroke();
+  var shown = '', sub = '';
+  if (S.bad){ shown = '?'; sub = '道なし'; }
+  else if (S.path){ shown = ''; sub = ''; }
+  else if (S.lit){ shown = S.lit.ch || '?'; sub = S.lit.ch ? (bp.onBoard ? '' : '盤の外') : '表に無い'; }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (shown){ g.fillStyle = S.bad || (S.lit && !S.lit.ch) ? '#e0664c' : '#e3a23f'; g.font = '700 ' + (9.5*sc) + 'px ' + getComputedStyle(document.body).getPropertyValue('--mono'); g.fillText(shown, wx, wy + wh*0.42); }
+  // 符号（・ー）を窓の下段に
+  var sym = S.path || (S.lit ? S.lit.code : '');
+  if (sym){ g.font = '700 ' + Math.max(9, 3*sc) + 'px ' + getComputedStyle(document.body).getPropertyValue('--mono'); g.fillStyle = '#e9e6dc';
+    g.fillText(sym.replace(/\./g, '・').replace(/-/g, 'ー'), wx, wy + wh*0.82); }
+  if (sub){ g.font = Math.max(9, 2.6*sc) + 'px ' + getComputedStyle(document.body).getPropertyValue('--sans'); g.fillStyle = '#e0664c'; g.fillText(sub, wx, wy + wh + 3.2*sc); }
+  // シルクの題字と凡例
+  g.fillStyle = 'rgba(233,230,220,.75)'; g.textAlign = 'center';
+  g.font = '700 ' + Math.max(9, 3.1*sc) + 'px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+  g.fillText('TON-TSU BOARD', X(50), Y(106));
+  g.font = Math.max(8, 2.4*sc) + 'px ' + getComputedStyle(document.body).getPropertyValue('--sans');
+  g.textAlign = 'left'; g.fillText('● 短点  ■ 長点', X(3), Y(106));
+  g.textAlign = 'right'; g.fillText('↓ 押す', X(100), Y(106));
+}
+
+// ---- 紙テープ ----
+function drawTape(){
+  var f = fitCanvas(cT), g = cT.getContext('2d'); g.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
+  g.clearRect(0, 0, f.w, f.h);
+  var mono = getComputedStyle(document.body).getPropertyValue('--mono');
+  g.fillStyle = '#e9dfc8'; g.globalAlpha = .07; g.fillRect(0, 0, f.w, f.h); g.globalAlpha = 1;
+  var t = now(), lw = 50, W = f.w - lw - 6;
+  function lbl(s, y){ g.fillStyle = '#8e897f'; g.font = '10px ' + getComputedStyle(document.body).getPropertyValue('--sans'); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(s, 6, y); }
+  function bar(x0, x1, y, h, col){ g.fillStyle = col; g.fillRect(lw + x0, y - h/2, Math.max(1.5, x1 - x0), h); }
+  if (S.mode === 'free'){
+    var u = S.dec.u, win = 70 * u, k = W / win;
+    lbl('打った跡', f.h*0.4);
+    S.marks.forEach(function(m){ var e = m.t1 == null ? t : m.t1; var x0 = W - (t - m.t0) * k, x1 = W - (t - e) * k; if (x1 < 0) return;
+      bar(Math.max(0, x0), x1, f.h*0.4, 12, m.t1 == null ? '#f0cd70' : (m.sym === '.' ? '#59c36a' : '#ef6a3a')); });
+    g.font = '700 12px ' + mono; g.textAlign = 'center'; g.fillStyle = '#e8e2d4';
+    S.charsOnTape.forEach(function(c){ var x = W - (t - (c.t0 + c.t1)/2) * k; if (x > 0) g.fillText(c.ch, lw + x, f.h*0.8); });
+    g.fillStyle = '#5d5a55'; g.font = '9px ' + mono; g.textAlign = 'right'; g.fillText('1 単位 = ' + Math.round(u) + ' ms', f.w - 6, 8);
+    return;
+  }
+  var q = S.q; if (!q) return;
+  if (S.mode === 'type'){
+    var my = S.marks.filter(function(m){ return m.t1 != null && q.tFirst != null && m.t0 >= q.tFirst - 0.5; });
+    var qu = M.quality(q.el, q.gaps), uu = (qu.uEst && my.length) ? qu.uEst : tm().u;
+    var ideal = M.schedule(q.target, { u:uu, dot:uu, dash:3*uu, intra:uu, charGap:3*uu, wordGap:7*uu });
+    var idur = M.totalMs(ideal.segs), udur = my.length ? (my[my.length-1].t1 - q.tFirst) : 0;
+    var span = Math.max(idur, udur) * 1.05 || 1, k2 = W / span, x = 0;
+    lbl('お手本', f.h*0.28); lbl('あなた', f.h*0.72);
+    ideal.segs.forEach(function(s){ if (s.on) bar(x*k2, (x + s.ms)*k2, f.h*0.28, 11, s.kind === 'dot' ? 'rgba(89,195,106,.55)' : 'rgba(239,106,58,.55)'); x += s.ms; });
+    my.forEach(function(m){ bar((m.t0 - q.tFirst)*k2, (m.t1 - q.tFirst)*k2, f.h*0.72, 11, m.sym === '.' ? '#59c36a' : '#ef6a3a'); });
+    if (S.keyDown && q.tFirst != null){ var lm = S.marks[S.marks.length-1]; bar((lm.t0 - q.tFirst)*k2, Math.min(W, (t - q.tFirst)*k2), f.h*0.72, 11, '#f0cd70'); }
+    return;
+  }
+  if (S.mode === 'listen'){
+    if (!q.answered){ lbl('（答えた後に符号が出る）', f.h/2); return; }
+    var id2 = M.schedule(q.target, tm()), d2 = M.totalMs(id2.segs), k3 = W / (d2 * 1.05), x2 = 0;
+    lbl('答え ' + q.target, f.h/2);
+    id2.segs.forEach(function(s){ if (s.on) bar(x2*k3, (x2 + s.ms)*k3, f.h/2, 14, s.kind === 'dot' ? '#59c36a' : '#ef6a3a'); x2 += s.ms; });
+  }
+}
+
+// ---- 画面（モード） ----
+function setScore(){ $('#score').textContent = S.round ? String(S.round.score) : ''; }
+function codeStr(c){ return (M.CODE[c] || '').replace(/\./g, '・').replace(/-/g, 'ー'); }
+function setInfo(html){ $('#info').innerHTML = html; }
+function layout(){
+  var board = S.save.set.board;
+  $('#boardBox').classList.toggle('hidden', !board); $('#boardOff').classList.toggle('hidden', board);
+  $('#key').classList.toggle('hidden', S.mode === 'listen');
+  $('#cTape').classList.toggle('hidden', false);
+  var ttl = { listen:'聞く', type:'打つ', free:'自由に打つ' }[S.mode] || '';
+  $('#ttl').innerHTML = 'トンツー<small>' + ttl + '</small>';
+}
+function enter(mode, opt){
+  opt = opt || {};
+  ['#ovStart','#ovResult','#ovSet'].forEach(function(s){ $(s).classList.add('hidden'); });
+  stopPlay(); keyUp();
+  S.mode = mode; S.dec = M.makeDecoder({ wpm:S.save.set.wpm, adapt:S.save.set.adapt });
+  S.path = ''; S.lit = null; S.bad = false; S.marks = []; S.charsOnTape = []; S.q = null;
+  try { history.replaceState(null, '', location.pathname + location.search + '#' + mode); } catch(e){}
+  S.round = mode === 'free' ? null : { n:0, total: mode === 'listen' ? M.SC.listenQ : M.SC.typeQ, score:0, streak:0, ok:0, replays:0, qual:[], log:[] };
+  if (mode === 'free'){ S.freeText = ''; renderFree(); }
+  layout(); setScore();
+  if (mode === 'listen' && !opt.noStart) nextListen();
+  if (mode === 'type' && !opt.noStart) nextType();
+}
+
+// 聞く
+function nextListen(){
+  if (S.round.n >= S.round.total) return finishRound();
+  var dist = M.poolDist(S.save.level, S.save.stats);
+  var tg = M.pick(dist, Math.random());
+  S.q = { target:tg, dist:dist, penalty:M.penaltyFor(dist, 'listen'), replays:0, tEnd:null, answered:false, choice:null };
+  S.path = ''; S.lit = null; S.bad = false;
+  renderListen();
+  playText(tg, function(){ if (S.q && S.q.target === tg && !S.q.answered) S.q.tEnd = performance.now(); });
+}
+function replay(){ var q = S.q; if (!q || S.mode !== 'listen') return; if (!q.answered){ q.replays++; S.round.replays++; } playText(q.target, function(){ if (!q.answered && q.tEnd == null) q.tEnd = performance.now(); }); renderListen(); }
+function answerListen(ch){
+  var q = S.q; if (!q || q.answered) return;
+  var tEnd = q.tEnd == null ? performance.now() : q.tEnd, rt = Math.max(0, performance.now() - tEnd);
+  var ok = ch === q.target, r = S.round;
+  var gpt = M.gain({ mode:'listen', correct:ok, speed:M.speedListen(rt, q.replays), streak:r.streak, penalty:q.penalty });
+  q.answered = true; q.choice = ch; q.ok = ok; q.gain = gpt;
+  r.score += gpt; r.n++; if (ok){ r.ok++; r.streak++; } else r.streak = 0;
+  r.log.push({ t:q.target, ok:ok, g:gpt });
+  M.updStats(S.save.stats, q.target, ok);
+  var adv = M.kochAdvance(S.save, ok); S.save.level = adv.level; S.save.win = adv.win; q.levelUp = adv.up;
+  persist();
+  S.lit = { code:M.CODE[q.target], ch:q.target }; S.path = ''; S.bad = false;
+  renderListen(); setScore();
+  if (S.demo) return;
+  if (ok) setTimeout(function(){ if (S.q === q) nextListen(); }, 900);
+  else setTimeout(function(){ if (S.q === q) playText(q.target, function(){ setTimeout(function(){ if (S.q === q) nextListen(); }, 900); }); }, 350);
+}
+function renderListen(){
+  var q = S.q, r = S.round, lv = S.save.level;
+  var chars = M.KOCH.slice(0, lv), res = '';
+  if (q && q.answered) res = q.ok ? '<span class="res good">正解 +' + q.gain + '</span>' : '<span class="res bad">' + q.gain + '　正解は ' + q.target + '</span>';
+  $('#panel').innerHTML =
+    '<div id="prompt"><button class="sbtn pri" id="btnReplay">もう一度聞く</button>' +
+    '<div class="sub">' + (q && q.answered ? '<b>' + q.target + '</b> = ' + codeStr(q.target) + (q.levelUp ? '　<b style="color:var(--amber)">新しい文字 ' + M.KOCH[lv-1] + '</b>' : '') : '鳴った文字を選ぶ。誤答 <b>−' + (q ? q.penalty : 0) + '</b>') +
+    '<br>' + (r.n + (q && !q.answered ? 1 : 0)) + ' / ' + r.total + ' 問</div>' + res + '</div>' +
+    '<div id="answers" class="' + (chars.length <= 4 ? 'big' : '') + '">' + chars.map(function(c){
+      var cls = q && q.answered ? (c === q.target ? 'ok' : (c === q.choice ? 'ng' : '')) : '';
+      return '<button data-a="' + c + '" class="' + cls + '">' + c + '</button>'; }).join('') + '</div>';
+  $('#btnReplay').onclick = replay;
+  Array.prototype.forEach.call(document.querySelectorAll('#answers button'), function(b){ b.onclick = function(){ answerListen(b.getAttribute('data-a')); }; });
+  var w = S.save.win, c = 0; w.forEach(function(x){ c += x; });
+  setInfo('コッホ <b>' + lv + '</b>/' + M.KOCH.length + ' 文字　直近 <b>' + c + '/' + w.length + '</b>（' + M.KOCH_WIN + ' 問で 90% 超→追加）　再生 <b>' + (q ? q.replays : 0) + '</b> 回<br>文字 ' + S.save.set.wpm + ' WPM ／ 間は実効 ' + tm().effWpm + ' WPM（文字間 ' + Math.round(tm().charGap) + ' ms）');
+}
+
+// 打つ
+function nextType(){
+  if (S.round.n >= S.round.total) return finishRound();
+  var dist = M.typeDist(S.save.level, S.save.stats), tg = M.pick(dist, Math.random());
+  S.q = { target:tg, dist:dist, penalty:M.penaltyFor(dist, 'type'), el:[], gaps:[], got:[], gotCodes:[], tFirst:null, done:false };
+  S.path = ''; S.lit = null; S.bad = false;
+  renderType();
+}
+function judgeType(){
+  var q = S.q, r = S.round; q.done = true;
+  var ok = q.got.join('') === q.target, qu = M.quality(q.el, q.gaps), wpm = qu.uEst ? 1200 / qu.uEst : 0;
+  var gpt = M.gain({ mode:'type', correct:ok, speed:M.speedType(wpm), streak:r.streak, qual:qu.score, penalty:q.penalty });
+  q.ok = ok; q.gain = gpt; q.qu = qu; q.wpm = wpm;
+  r.score += gpt; r.n++; if (ok){ r.ok++; r.streak++; } else r.streak = 0;
+  if (qu.score != null) r.qual.push(qu.score);
+  r.log.push({ t:q.target, ok:ok, g:gpt });
+  if (q.target.length === 1){ M.updStats(S.save.stats, q.target, ok); var adv = M.kochAdvance(S.save, ok); S.save.level = adv.level; S.save.win = adv.win; }
+  persist(); renderType(); setScore();
+  if (r.n >= r.total && !S.demo) setTimeout(function(){ if (S.q === q) finishRound(); }, 1800);
+}
+function fmt(x, d){ return x == null ? '—' : x.toFixed(d); }
+function renderType(){
+  var q = S.q, r = S.round; if (!q) return;
+  var codes = q.target.split('').map(codeStr).join('　');
+  var res = '';
+  if (q.done) res = q.ok ? '<span class="res good">正解 +' + q.gain + '</span>' : '<span class="res bad">' + q.gain + '</span>';
+  $('#panel').innerHTML = '<div id="prompt"><div class="tg">' + q.target + '</div><div class="sub">' +
+    (q.done ? '打った：<b>' + (q.got.join('') || '—') + '</b>　' + (q.ok ? '' : '正しくは ' + codes) + '<br>押すと次の問題' : '電鍵で打つ。誤答 <b>−' + q.penalty + '</b><br>' + (r.n + 1) + ' / ' + r.total + ' 問') +
+    '</div>' + res + (q.done ? '' : '<button class="sbtn" id="btnHear">お手本</button>') + '</div>';
+  var bh = $('#btnHear'); if (bh) bh.onclick = function(){ playText(q.target); };
+  var qu = q.qu || M.quality(q.el, q.gaps);
+  setInfo('長短比 <b>' + fmt(qu.ratio, 2) + '</b>/3.0　短点ばらつき <b>' + (qu.dotCv == null ? '—' : Math.round(qu.dotCv*100) + '%') + '</b>　間/短点 <b>' + fmt(qu.gapRatio, 2) + '</b>/1.0<br>' +
+    'きれいさ <b>' + (qu.score == null ? '—' : qu.score) + '</b>　速さ <b>' + (qu.uEst ? (1200/qu.uEst).toFixed(1) : '—') + '</b> WPM　お手本はこの速さで描く');
+}
+
+// 自由に打つ
+function renderFree(){
+  if (!$('#freeOut')){
+    $('#panel').innerHTML = '<div id="freeOut"><div id="freeText"></div><button class="sbtn" id="btnClr">消す</button></div>';
+    $('#btnClr').onclick = function(){ S.freeText = ''; renderFree(); };
+  }
+  var t = S.freeText.slice(-60);
+  $('#freeText').innerHTML = '<span>' + (t.replace(/&/g,'&amp;').replace(/</g,'&lt;') || '<span style="color:var(--faint)">打った文字がここに流れる</span>') + '<span class="cur">▌</span></span>';
+}
+function infoFree(){
+  var u = S.dec.u;
+  setInfo('単位 <b>' + Math.round(u) + '</b> ms ≈ <b>' + (1200/u).toFixed(1) + '</b> WPM　追従 ' + (S.save.set.adapt ? 'ON' : 'OFF') +
+    '<br>境目：短点|長点 <b>' + Math.round(2*u) + '</b> ms、文字 <b>' + Math.round(2*u) + '</b> ms、語 <b>' + Math.round(5*u) + '</b> ms');
+}
+
+// ---- ラウンドの終わり ----
+function finishRound(){
+  var r = S.round, m = S.mode, prev = S.save.best[m], nb = prev == null || r.score > prev;
+  if (nb) S.save.best[m] = r.score; persist();
+  $('#rsMode').textContent = (m === 'listen' ? '聞く' : '打つ') + '　' + r.total + ' 問';
+  $('#rsScore').innerHTML = r.score + '<span style="font-size:16px;color:var(--muted)"> 点</span>' + (nb ? '<span class="newbest">自己ベスト</span>' : '');
+  var qa = r.qual.length ? Math.round(r.qual.reduce(function(a, b){ return a + b; }, 0) / r.qual.length) : null;
+  $('#rsBreak').innerHTML = '正解 <b>' + r.ok + '/' + r.total + '</b>　' + (m === 'listen' ? 'もう一度聞いた <b>' + r.replays + '</b> 回' : 'きれいさ平均 <b>' + (qa == null ? '—' : qa) + '</b>');
+  $('#rsBest').innerHTML = '自己ベスト <b>' + S.save.best[m] + '</b>　コッホ <b>' + S.save.level + '</b> 文字目';
+  renderChars($('#rsChars'));
+  $('#ovResult').classList.remove('hidden');
+  M.submitRanking();
+}
+function renderChars(el){
+  el.innerHTML = M.KOCH.map(function(c, i){
+    var st = S.save.stats[c], locked = i >= S.save.level, acc = st && st.n ? Math.round(100 * st.ok / st.n) : null;
+    return '<span class="' + (locked ? 'locked' : (acc != null && acc < 70 ? 'weak' : '')) + '">' + c + (acc == null ? '' : '<i>' + acc + '%</i>') + '</span>'; }).join('');
+}
+function showStart(){
+  S.mode = null; stopPlay();
+  $('#bestListen').textContent = S.save.best.listen == null ? '' : 'ベスト ' + S.save.best.listen;
+  $('#bestType').textContent = S.save.best.type == null ? '' : 'ベスト ' + S.save.best.type;
+  renderChars($('#progChars'));
+  $('#ovStart').classList.remove('hidden');
+  try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+}
+
+// ---- 設定 ----
+function openSet(){
+  var st = S.save.set;
+  $('#sWpm').value = st.wpm; $('#sEff').value = st.eff; $('#sFreq').value = st.freq; $('#sVol').value = st.vol;
+  $('#sMute').checked = st.mute; $('#sAdapt').checked = st.adapt; $('#sBoard').checked = st.board;
+  updSetLabels(); $('#ovSet').classList.remove('hidden');
+}
+function updSetLabels(){ $('#vWpm').textContent = $('#sWpm').value + ' WPM'; $('#vEff').textContent = $('#sEff').value + ' WPM'; $('#vFreq').textContent = $('#sFreq').value + ' Hz'; $('#vVol').textContent = $('#sVol').value; }
+function readSet(){
+  var st = S.save.set, w0 = st.wpm, a0 = st.adapt;
+  st.wpm = +$('#sWpm').value; st.eff = +$('#sEff').value; st.freq = +$('#sFreq').value; st.vol = +$('#sVol').value;
+  st.mute = $('#sMute').checked; st.adapt = $('#sAdapt').checked; st.board = $('#sBoard').checked;
+  if (S.dec && (w0 !== st.wpm || a0 !== st.adapt)) S.dec = M.makeDecoder({ wpm:st.wpm, adapt:st.adapt });
+  applyAudioSet(); persist(); updSetLabels(); if (S.mode) layout();
+}
+['#sWpm','#sEff','#sFreq','#sVol','#sMute','#sAdapt','#sBoard'].forEach(function(s){ $(s).addEventListener('input', readSet); $(s).addEventListener('change', readSet); });
+$('#btnSet').onclick = openSet;
+$('#btnSetOk').onclick = function(){ $('#ovSet').classList.add('hidden'); };
+$('#btnTest').onclick = function(){ playText('PARIS'); };
+$('#btnHome').onclick = showStart;
+Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function(b){ b.onclick = function(){ ensureAudio(); enter(b.getAttribute('data-go')); }; });
+$('#btnAgain').onclick = function(){ enter(S.mode); };
+$('#btnBack').onclick = showStart;
+$('#btnShare').onclick = function(){ window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(M.shareText(S.mode, S.round.score, S.save.level)), '_blank', 'noopener'); };
+
+// ---- 毎フレーム ----
+var lastInfo = 0;
+var lastWrap = '';
+function sizeBoard(){
+  var w = $('#boardWrap'), k = $('#key'), key = w.clientWidth + 'x' + w.clientHeight + (k.classList.contains('hidden') ? 'h' : '');
+  if (key === lastWrap) return; lastWrap = key;
+  var avail = w.clientHeight - (k.classList.contains('hidden') ? 0 : k.offsetHeight);
+  var h = Math.max(100, Math.min(avail, w.clientWidth * M.BOARD_H / (M.BOARD_W + 4) + 6));
+  $('#boardBox').style.height = h + 'px';
+  k.style.width = Math.min(w.clientWidth, (h - 6) * (M.BOARD_W + 4) / M.BOARD_H + 2) + 'px';   // 電鍵は盤の幅に揃える（盤の下端）
+}
+function loop(){
+  sizeBoard();
+  if (S.dec && S.mode && S.mode !== 'listen' && S.demoNow == null) feed(S.dec.tick(now()));
+  drawBoard(); drawTape();
+  if (S.mode === 'free' && performance.now() - lastInfo > 200){ infoFree(); lastInfo = performance.now(); }
+  requestAnimationFrame(loop);
+}
+
+// ---- デモ（スクショ用）：?demo=start|listen|listenans|type|free ----
+// 本物の復号器に、人の手らしく少し揺らした打鍵の時刻を流して状態を作る
+function feedHuman(text, t0, jit){
+  var sc = M.schedule(text, M.timing(S.save.set.wpm, S.save.set.wpm)), t = t0, i = 0;   // 打つ側は間を延ばさない
+  var wob = function(){ i++; return 1 + jit * Math.sin(i * 2.399 + 0.7); };
+  sc.segs.forEach(function(s){ var d = s.ms * wob(); if (s.on){ feed(S.dec.down(t)); t += d; feed(S.dec.up(t)); } else t += d; });
+  return t;
+}
+function runDemo(dm){
+  S.demo = dm;
+  if (dm === 'start'){ S.save.level = 7; S.save.stats = { K:{n:12,ok:11}, M:{n:12,ok:12}, U:{n:10,ok:7}, R:{n:9,ok:5}, E:{n:8,ok:8}, S:{n:6,ok:4}, N:{n:2,ok:1} }; showStart(); return; }
+  if (dm === 'listen' || dm === 'listenans'){
+    S.save.level = 5; enter('listen', { noStart:true });
+    var dist = M.poolDist(5, S.save.stats);
+    S.q = { target:'R', dist:dist, penalty:M.penaltyFor(dist, 'listen'), replays:1, tEnd:performance.now(), answered:false };
+    S.round.n = 6; S.round.score = 640; S.round.streak = 3; renderListen(); setScore();
+    if (dm === 'listenans') answerListen('U');
+    return;
+  }
+  if (dm === 'type'){
+    S.save.level = 12; enter('type', { noStart:true });
+    var d2 = M.typeDist(12, S.save.stats);
+    S.q = { target:'P', dist:d2, penalty:M.penaltyFor(d2, 'type'), el:[], gaps:[], got:[], gotCodes:[], tFirst:null, done:false };
+    S.round.n = 3; S.round.score = 512; S.round.streak = 2; renderType();
+    var t0 = performance.now() - 4000, te = feedHuman('P', t0, 0.12);
+    feed(S.dec.tick(te + 4 * S.dec.u)); S.demoNow = te + 4 * S.dec.u;
+    return;
+  }
+  if (dm === 'free'){
+    enter('free');
+    var u0 = tm().u, t1 = performance.now() - 20000, te2 = feedHuman('MORSE PARIS', t1, 0.1);
+    var t4 = te2 + 8 * u0; feed(S.dec.tick(t4));
+    // 打っている途中の K（ー・ー）：道が T → N → K と点いている所
+    feed(S.dec.down(t4)); feed(S.dec.up(t4 + 3*u0)); feed(S.dec.down(t4 + 4*u0)); feed(S.dec.up(t4 + 5*u0)); feed(S.dec.down(t4 + 6*u0)); feed(S.dec.up(t4 + 9*u0));
+    S.demoNow = t4 + 9.6*u0; infoFree();
+    return;
+  }
+  if (dm === 'result'){ S.save.level = 9; enter('listen', { noStart:true }); S.round.n = 20; S.round.score = 2875; S.round.ok = 18; S.round.replays = 4; finishRound(); return; }
+}
+
+// ---- 音の検査：?audiotest=1（OfflineAudioContext で包絡と時間を測る） ----
+function audioTest(){
+  var out = { ok:true, notes:[] }, fs = 48000, tmv = M.timing(20, 10), sc = M.schedule('PA RIS', tmv);   // ファーンズワース 20/10、語間も入れる
+  var t0 = 0.05, dur = M.totalMs(sc.segs) / 1000 + 0.3;
+  var liveOn = t0 + dur - 0.2, liveOff = liveOn + 0.060;   // 電鍵の生音：60 ms 押した
+  var total = dur + 0.15;
+  var ctx = new OfflineAudioContext(3, Math.ceil(total * fs), fs);
+  var o = ctx.createOscillator(); o.frequency.value = 600;
+  var cs = ctx.createConstantSource ? ctx.createConstantSource() : null;
+  var gT = ctx.createGain(), gE = ctx.createGain(), gL = ctx.createGain(); gT.gain.value = 0; gE.gain.value = 0; gL.gain.value = 0;
+  var mg = ctx.createChannelMerger(3);
+  o.connect(gT); gT.connect(mg, 0, 0);
+  cs.connect(gE); gE.connect(mg, 0, 1); cs.connect(gL); gL.connect(mg, 0, 2);
+  mg.connect(ctx.destination);
+  TONE.schedulePlay(gT.gain, sc.segs, t0); TONE.schedulePlay(gE.gain, sc.segs, t0);
+  TONE.liveKey(gL.gain, true, liveOn); TONE.liveKey(gL.gain, false, liveOff);
+  o.start(0); cs.start(0);
+  return ctx.startRendering().then(function(buf){
+    var x = buf.getChannelData(0), e = buf.getChannelData(1), l = buf.getChannelData(2);
+    // 1) 予定（50% を横切る時刻）と実際の長さ
+    var cr = [], prev = e[0] >= 0.5;
+    for (var i = 1; i < e.length; i++){ var c = e[i] >= 0.5; if (c !== prev){ var fr = (0.5 - e[i-1]) / (e[i] - e[i-1]); cr.push((i - 1 + fr) / fs); prev = c; } }
+    var exp = [], t = t0; sc.segs.forEach(function(s){ if (s.on) exp.push(t, t + s.ms/1000); t += s.ms/1000; });
+    var worst = 0, kindsErr = { dot:0, dash:0, intra:0, char:0, word:0 };
+    if (cr.length !== exp.length){ out.ok = false; out.notes.push('crossings ' + cr.length + ' expected ' + exp.length); }
+    else {
+      for (var j = 0; j < exp.length; j++) worst = Math.max(worst, Math.abs(cr[j] - exp[j]) * 1000);
+      var k = 0; sc.segs.forEach(function(s){
+        var a, b;
+        if (s.on){ a = cr[k]; b = cr[k+1]; k += 2; } else if (k > 0 && k < cr.length){ a = cr[k-1]; b = cr[k]; } else return;
+        var err = Math.abs((b - a) * 1000 - s.ms), kd = s.kind; kindsErr[kd] = Math.max(kindsErr[kd] || 0, err); });
+    }
+    out.crossings = cr.length; out.expected = exp.length; out.firstEdgesS = cr.slice(0, 4).map(function(v){ return +v.toFixed(6); }); out.edgeErrMs = +worst.toFixed(4); out.durErrMs = {}; for (var kk in kindsErr) out.durErrMs[kk] = +kindsErr[kk].toFixed(4);
+    if (worst > 1) out.ok = false;
+    // 2) 立上り：最初の要素の 0→1 が単調、何 ms かかったか
+    var s0 = Math.round((t0 - 0.01) * fs), iStart = -1, iTop = -1, mono = true;
+    for (var n = s0; n < s0 + fs * 0.03; n++){ if (iStart < 0 && e[n] > 1e-4) iStart = n; if (iStart >= 0 && e[n+1] < e[n] - 1e-6) mono = false; if (iStart >= 0 && e[n] >= 0.999){ iTop = n; break; } }
+    out.riseMonotonic = mono; out.riseMs = +(((iTop - iStart) / fs) * 1000).toFixed(3);
+    var i10 = iStart, i90 = iStart; while (e[i10] < 0.1) i10++; while (e[i90] < 0.9) i90++;
+    out.rise10_90ms = +(((i90 - i10) / fs) * 1000).toFixed(3);
+    // 立下り（最初の要素の終わり）
+    var iF = Math.round(exp[1] * fs) - Math.round(0.004 * fs), monoF = true; for (var n2 = iF; n2 < iF + 0.008 * fs; n2++) if (e[n2+1] > e[n2] + 1e-6) monoF = false;
+    out.fallMonotonic = monoF;
+    if (!mono || !monoF || out.riseMs > 6 || out.riseMs < 3) out.ok = false;
+    // 3) クリック：音の隣り合う標本の差が、正弦波 600 Hz 振幅 1 の最大傾き（2πf/fs）を超えない
+    var md = 0; for (var m = 1; m < x.length; m++) md = Math.max(md, Math.abs(x[m] - x[m-1]));
+    out.maxStep = +md.toFixed(5); out.sineMaxStep = +(2 * Math.PI * 600 / fs).toFixed(5);
+    if (md > out.sineMaxStep * 1.02) out.ok = false;
+    // 4) 電鍵の生音（setTargetAtTime）：60 ms 押した長さ、立上りが単調
+    var a50 = -1, b50 = -1, monoL = true, iL = Math.round(liveOn * fs);
+    for (var p = iL; p < l.length - 1; p++){ if (a50 < 0 && l[p] >= 0.5) a50 = p; if (a50 >= 0 && b50 < 0 && p > iL + 0.01 * fs && l[p] < 0.5) b50 = p; if (p < iL + 0.03 * fs && l[p+1] < l[p] - 1e-6) monoL = false; }
+    out.liveDurMs = +(((b50 - a50) / fs) * 1000).toFixed(3); out.liveRiseMonotonic = monoL;
+    var j98 = iL; while (l[j98] < 0.98) j98++; out.live98ms = +(((j98 - iL) / fs) * 1000).toFixed(3);
+    if (Math.abs(out.liveDurMs - 60) > 1 || !monoL) out.ok = false;
+    return out;
+  });
+}
+
+// ---- 操作の検査：?keytest=1（本物の DOM イベントを電鍵へ。結果は data-keytest） ----
+function keyTest(){
+  S.demo = 'keytest'; S.save.set.wpm = 20; S.save.set.adapt = false; enter('free');
+  var k = $('#key'), u = 60, steps = [], t = 300, res = {};
+  function pe(type, id){ var e; try { e = new PointerEvent(type, { pointerId:id || 1, bubbles:true, cancelable:true, pointerType:'touch' }); } catch(_){ e = new Event(type, { bubbles:true }); e.pointerId = id || 1; } k.dispatchEvent(e); }
+  function kd(rep){ window.dispatchEvent(new KeyboardEvent('keydown', { code:'Space', key:' ', repeat:!!rep, bubbles:true })); }
+  function ku(){ window.dispatchEvent(new KeyboardEvent('keyup', { code:'Space', key:' ', bubbles:true })); }
+  function at(dt, f){ t += dt; steps.push([t, f]); }
+  // K（ー・ー）をポインタで
+  at(0, function(){ pe('pointerdown'); }); at(3*u, function(){ pe('pointerup'); });
+  at(u, function(){ pe('pointerdown'); }); at(u, function(){ pe('pointerup'); });
+  at(u, function(){ pe('pointerdown'); }); at(3*u, function(){ pe('pointerup'); });
+  // 語間のあと M（ーー）をスペースキーで。長押し中のキーリピートは無視されるはず
+  at(8*u, function(){ kd(); }); at(u, function(){ kd(true); kd(true); }); at(2*u, function(){ ku(); });
+  at(u, function(){ kd(); }); at(3*u, function(){ ku(); });
+  // 指が外へ滑って pointercancel → 離した扱い（押しっぱなしにならない）
+  at(8*u, function(){ pe('pointerdown'); }); at(u, function(){ pe('pointercancel'); res.afterCancel = S.keyDown; });
+  // ウィンドウが離れたら OFF
+  at(8*u, function(){ kd(); }); at(u, function(){ window.dispatchEvent(new Event('blur')); res.afterBlur = S.keyDown; });
+  at(10*u, function(){ feed(S.dec.tick(now()));   // 画面では毎フレームの loop がやる事（ヘッドレスの仮想時間では rAF が間引かれるため）
+    res.text = S.freeText; res.ok = S.freeText.trim() === 'K M E E' && res.afterCancel === false && res.afterBlur === false;
+    document.documentElement.setAttribute('data-keytest', JSON.stringify(res)); });
+  steps.forEach(function(st){ setTimeout(st[1], st[0]); });
+}
+
+// ---- 起動 ----
+try {
+  var li = qp('lsinit');
+  if (li === 'none'){ try { localStorage.removeItem(LS_KEY); } catch(e){} }
+  else if (li === 'valid') lsSet(LS_KEY, JSON.stringify({ level:6, win:[1,1,0,1], stats:{ K:{n:10,ok:9}, R:{n:5,ok:2} }, best:{ listen:1840, type:null }, set:{ wpm:18, eff:12, freq:700, vol:40, mute:false, adapt:false, board:true } }));
+  else if (li === 'broken') lsSet(LS_KEY, '{"level":"x","win":[1,7],"stats":{"K":{"n":-1,"ok":3}},"set":{"wpm":999,"freq":"loud"}');
+  S.save = M.parseSave(lsGet(LS_KEY));
+  if (qp('lsinit')) document.documentElement.setAttribute('data-save', JSON.stringify(S.save));
+  if (qp('boom')) throw new Error('boom（起動エラー表示の検査）');
+  if (qp('audiotest')){
+    audioTest().then(function(r){ document.documentElement.setAttribute('data-audiotest', JSON.stringify(r)); document.title = 'AUDIOTEST ' + (r.ok ? 'OK' : 'NG'); },
+                     function(e){ document.documentElement.setAttribute('data-audiotest', JSON.stringify({ ok:false, err:String(e) })); });
+  }
+  if (qp('keytest')) keyTest();
+  var dm = qp('demo'), hm = /^#(listen|type|free)$/.exec(location.hash || '');
+  if (dm) runDemo(dm);
+  else if (hm) enter(hm[1]);
+  else showStart();
+  requestAnimationFrame(loop);
+  document.documentElement.setAttribute('data-boot', 'ok');
+} catch(e){ showErr(e && e.message ? e.message : String(e)); document.documentElement.setAttribute('data-boot', 'err'); }
+</script>
+</body>
+</html>

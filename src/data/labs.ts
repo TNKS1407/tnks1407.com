@@ -124,6 +124,8 @@ export const labGroups: LabGroup[] = [
       { name: 'ヨシ！（指差呼称でミスは減るか）', url: '/yoshi/' },
       { name: '今日のスミスチャート（毎日1問の整合設計）', url: 'https://smith.tnks1407.com/' },
       { name: 'スミスゴルフ（定Q線のコース）', url: 'https://smith.tnks1407.com/golf/' },
+      { name: '実装！（回路図と基板を見て部品を載せる）', url: '/jisso/' },
+      { name: 'トンツー（モールス符号の盤と電鍵）', url: '/morse/' },
     ],
   },
   {
