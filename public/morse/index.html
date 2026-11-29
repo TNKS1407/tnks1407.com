@@ -51,11 +51,27 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
 .good{color:var(--green)!important} .bad{color:var(--red)!important}
 .sbtn{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13px;min-height:44px;white-space:nowrap}
 .sbtn.pri{background:var(--amber);color:#211808;border-color:var(--amber);font-weight:700}
-#answers{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:5px;margin-top:6px}
-#answers button{min-height:48px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;font-family:var(--mono);font-size:20px;font-weight:700}
-#answers button.ok{background:#1f4a2a;border-color:var(--green)}
-#answers button.ng{background:#4d2117;border-color:var(--red)}
-#answers.big button{min-height:64px;font-size:28px}
+/* 親指の届く所（盤の下）：聞くの答えと「もう一度聞く」、打つの「お手本・わからない・次の問題」 */
+#dock{flex:0 0 auto;padding-bottom:calc(8px + env(safe-area-inset-bottom))}   /* 画面の下端・ホームバーから離す */
+#dock:empty{display:none}
+#lgrid{display:grid;gap:5px}
+#answers{display:contents}   /* 答えのボタンは #lgrid の升に直接並ぶ（id と button の構造は検査道具が見ている） */
+#lgrid button{min-width:44px;min-height:44px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;font-family:var(--mono);font-size:inherit;font-weight:700;padding:0}
+#lgrid button:disabled{opacity:.45}
+#lgrid button.ok{background:#1f4a2a;border-color:var(--green);opacity:1}
+#lgrid button.ng{background:#4d2117;border-color:var(--red);opacity:1}
+#lgrid #btnReplay{background:var(--amber);color:#211808;border-color:var(--amber);font-family:var(--sans);font-size:13px;line-height:1.15}
+#tdock{display:flex;gap:10px;margin-top:12px}   /* KEY から 12px＋KEY 下の説明文ぶん離す */
+#tdock button{flex:1;min-height:48px;font-size:14px}
+/* 並び：スマホは 上＝状態、中＝盤、下＝押す物。PC（広い画面）は従来どおり 上＝問題と答え、下＝盤と紙テープ */
+#panel{order:1} #cTape{order:2} #info{order:3} #boardWrap{order:4} #dock{order:5}
+#main.m-listen #cTape{display:none}
+@media (max-height:760px){ #main.m-listen #info{display:none} }
+@media (min-width:700px){
+  #panel{order:1} #dock{order:2} #boardWrap{order:3} #cTape{order:4} #info{order:5}
+  #main.m-listen #cTape{display:block} #main.m-listen #info{display:block}
+  #tdock{margin-top:0}
+}
 #freeOut{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:44px;display:flex;gap:8px;align-items:center}
 #freeText{flex:1;min-width:0;font-family:var(--mono);font-size:19px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;direction:rtl;text-align:left}
 #freeText span{direction:ltr;unicode-bidi:bidi-override}
@@ -96,6 +112,21 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
 .foot{font-size:11px;color:var(--faint);margin-top:18px;line-height:1.6}
 
 @media (min-width:700px){ #key{height:96px} }
+/* スマホ：画面の主なボタン（はじめる・もう一度・閉じる・続ける）を下端に置き、長い画面でもスクロールせずに押せる */
+@media (max-width:699px){
+  .ovin{min-height:100%;display:flex;flex-direction:column;padding-bottom:0}
+  .btns.end{margin-top:auto;position:sticky;bottom:0;z-index:2;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom));box-shadow:0 -8px 12px var(--bg)}
+  #modes{order:99;margin-top:auto;position:sticky;bottom:0;z-index:2;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom));box-shadow:0 -8px 12px var(--bg);
+    display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  #modes .mbtn{margin:0;min-height:60px;flex-direction:column;align-items:stretch;justify-content:center;gap:1px;text-align:center;padding:6px 4px}
+  #modes .mbtn .ic{width:auto;font-size:12px}
+  #modes .mbtn .nm{font-size:15px}
+  #modes .mbtn .nm small{display:none}
+  #modes .mbtn .bt{text-align:center;font-size:10.5px;min-height:13px}
+  .modehelp{display:block!important}
+  #btnShare{order:-1;flex-basis:100%}   /* 結果：いちばん押す「もう一度」を最下段に */
+}
+.modehelp{display:none;font-size:12px;line-height:1.7;color:var(--muted);margin:2px 0 4px}
 </style>
 </head>
 <body>
@@ -114,6 +145,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
       <div id="boardOff" class="hidden">盤は隠してある（耳だけで練習）</div>
       <div id="key" role="button" aria-label="電鍵"><div class="pad">KEY</div><small>押している間 ON ／ スペースキー</small></div>
     </div>
+    <div id="dock"></div>
     <canvas id="cTape"></canvas>
     <div id="info"></div>
   </div>
@@ -123,9 +155,12 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
   <h1>トンツー<span>ー・ー・</span></h1>
   <div class="lead">モールス符号を、耳と指で覚える盤。電鍵を押すと、根から打った符号の道が一つずつ点く。<b style="color:var(--green)">丸</b>は短点（トン）、<b style="color:var(--dash)">四角</b>は長点（ツー）。</div>
   <button class="hb" id="btnStartSet">設定</button>
+  <div class="modehelp"><b style="color:var(--text)">聞く</b>：鳴った文字を当てる（コッホ法で 2 文字から増える）。<b style="color:var(--text)">打つ</b>：出た文字を電鍵で打つ。<b style="color:var(--text)">自由に打つ</b>：点数なし、盤を眺める。下のボタンで始める。</div>
+  <div id="modes">
   <button class="mbtn" data-go="listen"><span class="ic">))) </span><span class="nm">聞く<small>鳴った文字を当てる。コッホ法で 2 文字から 1 文字ずつ増える</small></span><span class="bt" id="bestListen"></span></button>
   <button class="mbtn" data-go="type"><span class="ic">-.-</span><span class="nm">打つ<small>出た文字を電鍵で打つ。正しさと符号のきれいさ</small></span><span class="bt" id="bestType"></span></button>
   <button class="mbtn" data-go="free"><span class="ic">...</span><span class="nm">自由に打つ<small>点数なし。打った文字が流れる。盤を眺める場所</small></span><span class="bt"></span></button>
+  </div>
   <div class="sec"><h3>いま習っている文字（コッホ法の順）</h3><div id="progress"></div><div class="kv">直近 10 問中 9 問正解で追加。進度は「聞く」と、範囲を「習った文字」にした「打つ」の一文字問題で進む。</div><div class="btns"><button id="levelMinus">− 1 文字</button><label>文字数 <select id="levelSelect" aria-label="習う文字数"></select></label><button id="levelPlus">＋ 1 文字</button></div><div class="chars" id="progChars"></div></div>
   <div class="box"><label>打つ・自由に打つ範囲 <select id="scopeStart"><option value="learned">習った文字</option><option value="letters">A〜Z</option><option value="all">A〜Z・数字・記号</option></select></label></div>
   <div class="box">
@@ -151,10 +186,10 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
   </div>
   <div class="box"><label>打つ・自由に打つ範囲 <select id="scopeSet"><option value="learned">習った文字</option><option value="letters">A〜Z</option><option value="all">A〜Z・数字・記号</option></select></label></div>
   <div class="box">実効の速さは「聞く」で文字と文字の間を延ばす量（文字の速さ以上にすると延ばさない）。追従を切ると、復号のしきい値は文字の速さから決まる固定値になる。</div>
-  <div class="btns"><button class="pri" id="btnSetOk">閉じる</button><button id="btnTest">音を試す</button></div>
+  <div class="btns end"><button class="pri" id="btnSetOk">閉じる</button><button id="btnTest">音を試す</button></div>
 </div></div>
 
-<div id="ovIntro" class="ov hidden"><div class="ovin"><h1>新しい文字</h1><div id="introText" class="big"></div><div id="introStatus" class="kv"></div><div class="btns"><button id="introHear">もう一度聞く</button><button id="introNext" class="pri">続ける</button></div></div></div>
+<div id="ovIntro" class="ov hidden"><div class="ovin"><h1>新しい文字</h1><div id="introText" class="big"></div><div id="introStatus" class="kv"></div><div class="btns end"><button id="introHear">もう一度聞く</button><button id="introNext" class="pri">続ける</button></div></div></div>
 <div id="selftest" class="hidden"></div>
 <div id="ovResult" class="ov hidden"><div class="ovin">
   <div class="kv" id="rsMode"></div>
@@ -162,7 +197,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
   <div class="kv" id="rsBreak"></div>
   <div class="kv" id="rsBest"></div>
   <div class="sec"><h3>文字ごとの正答率（赤枠＝苦手、多めに出る）</h3><div class="chars" id="rsChars"></div></div>
-  <div class="btns">
+  <div class="btns end">
     <button class="pri" id="btnAgain">もう一度</button>
     <button id="btnBack">はじめの画面</button>
     <button id="btnShare">X でシェア</button>
@@ -727,6 +762,8 @@ function layout(){
   $('#boardBox').classList.toggle('hidden', !board); $('#boardOff').classList.toggle('hidden', board);
   $('#key').classList.toggle('hidden', S.mode === 'listen');
   $('#cTape').classList.toggle('hidden', false);
+  $('#main').className = S.mode ? 'm-' + S.mode : '';
+  if (S.mode !== 'listen' && S.mode !== 'type') $('#dock').innerHTML = '';
   var ttl = { listen:'聞く', type:'打つ', free:'自由に打つ' }[S.mode] || '';
   $('#ttl').innerHTML = 'トンツー<small>' + ttl + '</small>';
 }
@@ -774,17 +811,29 @@ function answerListen(ch){
   if (ok) later(advance, 900);
   else later(function(){ if (S.q === q){ playText(q.target); later(advance, M.totalMs(M.schedule(q.target, tm()).segs) + 1000); } }, 350);
 }
+// 答えの升：もう一度聞く（1 升か 2 升）＋文字 n 個を、いちばん少ない段数で並べる。最小 44×44 px
+function answerGrid(n){
+  var W = Math.max(200, $('#main').clientWidth - 16), gap = 5;
+  var minW = n <= 4 ? 64 : n <= 10 ? 54 : n <= 24 ? 48 : 44;
+  var fit = Math.max(3, Math.floor((W + gap) / (minW + gap)));
+  var cols = Math.min(fit, n + 2), rows = Math.ceil((n + 1) / cols), span = rows * cols - n >= 2 ? 2 : 1;
+  var h = n <= 4 ? 64 : n <= 10 ? 56 : n <= 24 ? 50 : 44, fs = n <= 4 ? 28 : n <= 10 ? 22 : n <= 24 ? 20 : 18;
+  return { cols:cols, rows:rows, span:span, h:h, fs:fs, w:(W - gap * (cols - 1)) / cols };
+}
 function renderListen(){
   var q = S.q, r = S.round, lv = S.save.level;
   var chars = q ? q.dist.map(function(x){ return x.t; }) : M.KOCH.slice(0, lv), res = '';
   if (q && q.answered) res = q.ok ? '<span class="res good">正解 +' + q.gain + '</span>' : '<span class="res bad">' + q.gain + '　正解は ' + q.target + '</span>';
   $('#panel').innerHTML =
-    '<div id="prompt"><button class="sbtn pri" id="btnReplay">もう一度聞く</button>' +
+    '<div id="prompt">' +
     '<div class="sub">' + (q && q.answered ? '<b>' + q.target + '</b> = ' + codeStr(q.target) + (q.levelUp ? '　<b style="color:var(--amber)">新しい文字 ' + M.KOCH[lv-1] + '</b>' : '') : (q && q.tEnd == null && !S.playing ? '音が出ないときは「もう一度聞く」を押す。' : '鳴った文字を選ぶ。') + ' 誤答 <b>−' + (q ? q.penalty : 0) + '</b>') +
-    '<br>' + (r.n + (q && !q.answered ? 1 : 0)) + ' / ' + r.total + ' 問</div>' + res + '</div>' +
-    '<div id="answers" class="' + (chars.length <= 4 ? 'big' : '') + '">' + chars.map(function(c){
+    '<br>' + (r.n + (q && !q.answered ? 1 : 0)) + ' / ' + r.total + ' 問</div>' + res + '</div>';
+  var gl = answerGrid(chars.length);
+  $('#dock').innerHTML = '<div id="lgrid" style="grid-template-columns:repeat(' + gl.cols + ',1fr);grid-auto-rows:' + gl.h + 'px;font-size:' + gl.fs + 'px">' +
+    '<button id="btnReplay" style="grid-column:span ' + gl.span + '"' + (q && (q.answered || S.playing) ? ' disabled' : '') + '>' + (gl.span > 1 ? '▶ もう一度聞く' : '▶<br>再生') + '</button>' +
+    '<div id="answers">' + chars.map(function(c){
       var cls = q && q.answered ? (c === q.target ? 'ok' : (c === q.choice ? 'ng' : '')) : '';
-      return '<button data-a="' + c + '" class="' + cls + '"' + (q && (q.answered || q.tEnd == null || S.playing) ? ' disabled' : '') + '>' + c + '</button>'; }).join('') + '</div>';
+      return '<button data-a="' + c + '" class="' + cls + '"' + (q && (q.answered || q.tEnd == null || S.playing) ? ' disabled' : '') + '>' + c + '</button>'; }).join('') + '</div></div>';
   $('#btnReplay').onclick = replay;
   Array.prototype.forEach.call(document.querySelectorAll('#answers button'), function(b){ b.onclick = function(){ answerListen(b.getAttribute('data-a')); }; });
   var w = S.save.win, c = 0; w.forEach(function(x){ c += x; });
@@ -825,7 +874,8 @@ function renderType(){
   if (q.done) res = q.ok ? '<span class="res good">正解 +' + q.gain + '</span>' : '<span class="res bad">' + q.gain + '</span>';
   $('#panel').innerHTML = '<div id="prompt"><div class="tg">' + q.target + '</div><div class="sub">' +
     (q.done ? '打った：<b>' + (q.got.join('') || '—') + '</b>　' + (q.ok ? '' : '正しくは ' + codes) + '<br>「次の問題」で進む' : '電鍵で打つ。誤答 <b>−' + q.penalty + '</b><br>' + (r.n + 1) + ' / ' + r.total + ' 問') +
-    '</div>' + res + (q.done ? '<button class="sbtn pri" id="btnNextType">次の問題</button>' : '<button class="sbtn" id="btnHear">お手本</button><button class="sbtn" id="btnSkip">わからない</button>') + '</div>';
+    '</div>' + res + '</div>';
+  $('#dock').innerHTML = '<div id="tdock">' + (q.done ? '<button class="sbtn pri" id="btnNextType">次の問題</button>' : '<button class="sbtn" id="btnHear">お手本を聞く</button><button class="sbtn" id="btnSkip">わからない</button>') + '</div>';
   var bh = $('#btnHear'); if (bh) bh.onclick = function(){ playText(q.target); };
   var bn = $('#btnNextType'); if (bn) bn.onclick = advanceType;
   var bs = $('#btnSkip'); if (bs) bs.onclick = function(){ if (S.keyDown) keyUp(); if (S.q === q && !q.done){ q.got.push('×'); judgeType(); } };
@@ -949,6 +999,8 @@ $('#scopeStart').onchange = function(){ setScope(this.value); };
 $('#scopeSet').onchange = function(){ setScope(this.value); };
 function routeHash(){ var m = /^#(listen|type|free)$/.exec(location.hash); if (m) enter(m[1], {fromHistory:true}); else showStart({fromHistory:true}); }
 window.addEventListener('hashchange', routeHash);
+var lastGridW = 0;
+window.addEventListener('resize', function(){ var w = $('#main').clientWidth; if (w !== lastGridW){ lastGridW = w; if (S.mode === 'listen' && S.q && S.screen === 'game') renderListen(); } });
 $('#btnHome').onclick = showStart;
 Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function(b){ b.onclick = function(){ ensureAudio(); enter(b.getAttribute('data-go')); }; });
 $('#btnAgain').onclick = function(){ enter(S.mode); };
@@ -986,11 +1038,19 @@ function runDemo(dm){
   S.demo = dm;
   if (dm === 'start'){ S.save.level = 7; S.save.stats = { K:{n:12,ok:11}, M:{n:12,ok:12}, U:{n:10,ok:7}, R:{n:9,ok:5}, E:{n:8,ok:8}, S:{n:6,ok:4}, N:{n:2,ok:1} }; showStart(); return; }
   if (dm === 'listen' || dm === 'listenans'){
-    S.save.level = 5; enter('listen', { noStart:true });
-    var dist = M.poolDist(5, S.save.stats);
-    S.q = { target:'R', dist:dist, penalty:M.penaltyFor(dist, 'listen'), replays:1, tEnd:performance.now(), answered:false };
+    var lvd = Math.max(2, Math.min(M.KOCH.length, +(qp('lv') || 5)));   // &lv=4 / &lv=24 / &lv=41 で答えの段数を見る
+    S.save.level = lvd; enter('listen', { noStart:true });
+    var dist = M.poolDist(lvd, S.save.stats);
+    S.q = { target: lvd >= 4 ? 'R' : 'K', dist:dist, penalty:M.penaltyFor(dist, 'listen'), replays:1, tEnd:performance.now(), answered:false };
     S.round.n = 6; S.round.score = 640; S.round.streak = 3; renderListen(); setScore();
     if (dm === 'listenans') answerListen('U');
+    return;
+  }
+  if (dm === 'typeq'){
+    S.save.level = 12; enter('type', { noStart:true });
+    var d3 = M.typeDist(12, S.save.stats);
+    S.q = { target:'P', dist:d3, penalty:M.penaltyFor(d3, 'type'), el:[], gaps:[], got:[], gotCodes:[], tFirst:null, done:false };
+    S.round.n = 3; S.round.score = 512; S.round.streak = 2; renderType(); setScore();
     return;
   }
   if (dm === 'type'){
