@@ -19,6 +19,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);
   background-image:radial-gradient(rgba(255,240,210,.035) 1px,transparent 1px);background-size:14px 14px}
 button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
 .hidden{display:none!important}
+#selftest:not(.hidden){position:fixed;bottom:0;left:0;right:0;z-index:100;padding:8px;background:#222;color:#fff;overflow-wrap:anywhere}
 #app{height:100vh;height:100dvh;max-width:760px;margin:0 auto;display:flex;flex-direction:column;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -28,7 +29,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
 #ttl small{font-weight:500;color:var(--muted);margin-left:4px}
 #score{font-family:var(--mono);font-size:18px;font-weight:700;color:var(--amber);min-width:60px;text-align:right}
 #err{background:#4a1d15;color:#ffd3c6;font-size:12px;padding:4px 8px;font-family:var(--mono)}
-#main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 8px;gap:5px}
+#main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 8px;gap:5px;overflow-y:auto;overscroll-behavior:contain}
 #boardWrap{flex:1 1 0;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #boardBox{position:relative;width:100%;flex:0 0 auto;min-height:0}
 #cBoard{display:block;width:100%;height:100%;touch-action:none}
@@ -43,7 +44,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
 #panel{flex:0 0 auto}
 #info{flex:0 0 auto;min-height:24px;font-family:var(--mono);font-size:11.5px;color:var(--muted);line-height:1.5;padding:2px 2px}
 #info b{color:var(--text);font-weight:600}
-#prompt{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:54px}
+#prompt{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:54px}
 #prompt .tg{font-family:var(--mono);font-size:30px;font-weight:700;letter-spacing:.08em;min-width:44px}
 #prompt .sub{flex:1;min-width:0;font-size:12px;color:var(--muted);line-height:1.45}
 #prompt .sub b{color:var(--text)}
@@ -94,7 +95,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
 .chars span.weak{border-color:var(--red)}
 .chars span.locked{opacity:.35}
 .foot{font-size:11px;color:var(--faint);margin-top:18px;line-height:1.6}
-body.embed #btnHome{display:none}
+
 @media (min-width:700px){ #key{height:96px} }
 </style>
 </head>
@@ -122,14 +123,16 @@ body.embed #btnHome{display:none}
 <div id="ovStart" class="ov hidden"><div class="ovin">
   <h1>トンツー<span>ー・ー・</span></h1>
   <div class="lead">モールス符号を、耳と指で覚える盤。電鍵を押すと、根から打った符号の道が一つずつ点く。<b style="color:var(--green)">丸</b>は短点（トン）、<b style="color:var(--dash)">四角</b>は長点（ツー）。</div>
+  <button class="hb" id="btnStartSet">設定</button>
   <button class="mbtn" data-go="listen"><span class="ic">))) </span><span class="nm">聞く<small>鳴った文字を当てる。コッホ法で 2 文字から 1 文字ずつ増える</small></span><span class="bt" id="bestListen"></span></button>
   <button class="mbtn" data-go="type"><span class="ic">-.-</span><span class="nm">打つ<small>出た文字を電鍵で打つ。正しさと符号のきれいさ</small></span><span class="bt" id="bestType"></span></button>
   <button class="mbtn" data-go="free"><span class="ic">...</span><span class="nm">自由に打つ<small>点数なし。打った文字が流れる。盤を眺める場所</small></span><span class="bt"></span></button>
-  <div class="sec"><h3>いま習っている文字（コッホ法の順）</h3><div class="chars" id="progChars"></div></div>
+  <div class="sec"><h3>いま習っている文字（コッホ法の順）</h3><div id="progress"></div><div class="kv">直近 10 問中 9 問正解で追加。進度は「聞く」と、範囲を「習った文字」にした「打つ」の一文字問題で進む。</div><div class="btns"><button id="levelMinus">− 1 文字</button><label>文字数 <select id="levelSelect" aria-label="習う文字数"></select></label><button id="levelPlus">＋ 1 文字</button></div><div class="chars" id="progChars"></div></div>
+  <div class="box"><label>打つ・自由に打つ範囲 <select id="scopeStart"><option value="learned">習った文字</option><option value="letters">A〜Z</option><option value="all">A〜Z・数字・記号</option></select></label></div>
   <div class="box">
     <b>時間の決まり</b>（PARIS 基準）：短点 1 単位 ＝ 1.2÷WPM 秒。長点 3、符号内の間 1、文字間 3、語間 7。<br>
     <b>聞く</b>は文字の中を設定の速さ（既定 20 WPM）のまま、文字と文字の間だけを延ばす（ファーンズワース、既定 実効 10 WPM）。<br>
-    <b>採点</b>：正解で加点（速さ・連続）、誤答は減点。減点は「当てずっぽうの期待値が 0 以下」になる大きさに毎問自動で決まる。
+    <b>採点</b>：正解で加点（速さ・連続）、誤答は減点し、0 点を下回ることもある。減点は「当てずっぽうの期待値が 0 以下」になる大きさに毎問自動で決まる。
   </div>
   <div class="foot">盤に載っているのは A〜Z の 26 文字。数字と記号は盤の外に符号で出る。符号表は国際モールス（欧文）。</div>
 </div></div>
@@ -147,10 +150,13 @@ body.embed #btnHome{display:none}
     <label><input type="checkbox" id="sAdapt">打ち手の速さに追従</label>
     <label><input type="checkbox" id="sBoard">盤を見せる</label>
   </div>
+  <div class="box"><label>打つ・自由に打つ範囲 <select id="scopeSet"><option value="learned">習った文字</option><option value="letters">A〜Z</option><option value="all">A〜Z・数字・記号</option></select></label></div>
   <div class="box">実効の速さは「聞く」で文字と文字の間を延ばす量（文字の速さ以上にすると延ばさない）。追従を切ると、復号のしきい値は文字の速さから決まる固定値になる。</div>
   <div class="btns"><button class="pri" id="btnSetOk">閉じる</button><button id="btnTest">音を試す</button></div>
 </div></div>
 
+<div id="ovIntro" class="ov hidden"><div class="ovin"><h1>新しい文字</h1><div id="introText" class="big"></div><div id="introStatus" class="kv"></div><div class="btns"><button id="introHear">もう一度聞く</button><button id="introNext" class="pri">続ける</button></div></div></div>
+<div id="selftest" class="hidden"></div>
 <div id="ovResult" class="ov hidden"><div class="ovin">
   <div class="kv" id="rsMode"></div>
   <div class="big" id="rsScore"></div>
@@ -183,7 +189,8 @@ TABLE.forEach(function(r){ CODE[r[0]] = r[1]; CHAR[r[1]] = r[0]; });
 
 // コッホ法の順番：記憶による LCWO の並び（原典との照合はしていない）
 var KOCH = 'KMURESNAPTLWI.JZ=FOY,VG5/Q92H38B?47C1D60X'.split('');
-var KOCH_START = 2, KOCH_WIN = 20, KOCH_ACC = 0.9;   // 2 文字から。直近 20 問の正答率が 90% を超えたら 1 文字追加
+// 10 問なら短い練習でも進捗が見え、9 正解で一度のミスを許せる。追加後は新しい文字を含む窓で判定する。
+var KOCH_START = 2, KOCH_WIN = 10, KOCH_ACC = 0.9;
 
 // ---- 時間（PARIS 基準） ----
 function unitMs(wpm){ return 1200 / wpm; }
@@ -339,9 +346,33 @@ function updStats(stats, ch, ok){
 function kochAdvance(prog, ok){
   var win = (prog.win || []).concat([ok ? 1 : 0]).slice(-KOCH_WIN), lv = prog.level, up = false;
   var c = 0; win.forEach(function(x){ c += x; });
-  if (win.length >= KOCH_WIN && c / win.length > KOCH_ACC && lv < KOCH.length){ lv++; win = []; up = true; }
+  if (win.length >= KOCH_WIN && c / win.length >= KOCH_ACC && lv < KOCH.length){ lv++; win = []; up = true; }
   return { level:lv, win:win, up:up };
 }
+
+// 残りをすべて正解した場合に追加まで必要な最少問題数。スライド窓から古い誤答が抜ける場合も数える。
+function kochRemaining(prog){
+  if (prog.level >= KOCH.length) return 0;
+  var p = {level:prog.level, win:(prog.win || []).slice()}, n = 0;
+  do { p = kochAdvance(p, true); n++; } while (!p.up && n <= KOCH_WIN * 2);
+  return n;
+}
+function chooseLevel(prog, level){
+  var lv = Math.max(KOCH_START, Math.min(KOCH.length, Math.round(Number(level)) || KOCH_START));
+  return { level:lv, win:lv === prog.level ? prog.win.slice() : [] };
+}
+function selectedChars(level, scope){
+  return scope === 'learned' ? KOCH.slice(0, level) : TABLE.slice(0, scope === 'all' ? TABLE.length : 26).map(function(r){ return r[0]; });
+}
+function selectedTypeDist(level, stats, scope){
+  if (scope === 'learned') return typeDist(level, stats);
+  var cs = selectedChars(level, scope), ws = WORDS, q = 0.3;
+  var weights = cs.map(function(c){ return charWeight(stats[c], false); }), sum = weights.reduce(function(a,b){return a+b;},0);
+  var d = cs.map(function(c,i){ return {t:c, p:(1-q)*(0.5/cs.length + 0.5*weights[i]/sum)}; });
+  ws.forEach(function(w){ d.push({t:w, p:q/ws.length}); }); return d;
+}
+// 負の得点も保持する。表示する減点と実際の得点差を一致させる。
+function applyScore(score, delta){ return score + delta; }
 
 // ---- 盤（A〜Z）。親＝符号から最後の 1 打を取った物、形＝最後の 1 打（丸＝短点、四角＝長点）。
 //      ここで手で与えるのは座標だけ（盤の座標系 100 × 112、根は上の中央） ----
@@ -385,7 +416,7 @@ function trieCheck(){
 }
 
 // ---- 保存（localStorage）。壊れていても既定値で起動 ----
-var DEFAULT_SET = { wpm:20, eff:10, freq:600, vol:60, mute:false, adapt:true, board:true };
+var DEFAULT_SET = { wpm:20, eff:10, freq:600, vol:60, mute:false, adapt:true, board:true, scope:'letters' };
 function numIn(v, lo, hi){ return typeof v === 'number' && isFinite(v) && v >= lo && v <= hi; }
 function parseSave(str){
   var out = { level:KOCH_START, win:[], stats:{}, best:{ listen:null, type:null }, set:JSON.parse(JSON.stringify(DEFAULT_SET)) };
@@ -404,6 +435,7 @@ function parseSave(str){
     if (numIn(st.freq, 400, 900)) out.set.freq = Math.round(st.freq);
     if (numIn(st.vol, 0, 100)) out.set.vol = Math.round(st.vol);
     ['mute','adapt','board'].forEach(function(b){ if (typeof st[b] === 'boolean') out.set[b] = st[b]; });
+    if (['learned','letters','all'].indexOf(st.scope) >= 0) out.set.scope = st.scope;
   }
   return out;
 }
@@ -417,7 +449,7 @@ return { SITE_URL:SITE_URL, TABLE:TABLE, CODE:CODE, CHAR:CHAR, KOCH:KOCH, KOCH_S
   unitMs:unitMs, timing:timing, schedule:schedule, totalMs:totalMs, RISE_MS:RISE_MS, LIVE_TAU_MS:LIVE_TAU_MS, raisedCos:raisedCos,
   ADAPT_ALPHA:ADAPT_ALPHA, adaptUnit:adaptUnit, makeDecoder:makeDecoder, runDecode:runDecode, quality:quality,
   SC:SC, gainMax:gainMax, speedListen:speedListen, speedType:speedType, penaltyFor:penaltyFor, gain:gain,
-  charWeight:charWeight, poolDist:poolDist, typeDist:typeDist, WORDS:WORDS, pick:pick, updStats:updStats, kochAdvance:kochAdvance,
+  charWeight:charWeight, poolDist:poolDist, typeDist:typeDist, WORDS:WORDS, pick:pick, updStats:updStats, kochAdvance:kochAdvance, kochRemaining:kochRemaining, chooseLevel:chooseLevel, selectedChars:selectedChars, selectedTypeDist:selectedTypeDist, applyScore:applyScore,
   BOARD_W:BOARD_W, BOARD_H:BOARD_H, ROOT:ROOT, POS:POS, BOARD:BOARD, boardPath:boardPath, trieCheck:trieCheck,
   DEFAULT_SET:DEFAULT_SET, parseSave:parseSave, shareText:shareText, submitRanking:submitRanking };
 })();
@@ -462,7 +494,7 @@ var LS_KEY = 'tontsu.v1';
 function persist(){ if (S.demo) return; lsSet(LS_KEY, JSON.stringify(S.save)); }
 
 var S = { save:null, mode:null, dec:null, q:null, round:null, path:'', lit:null, bad:false, marks:[], charsOnTape:[],
-          freeText:'', keyDown:false, demo:null, demoNow:null, playing:false, flash:0 };
+          freeText:'', keyDown:false, demo:null, demoNow:null, playing:false, flash:0, epoch:0, timers:[], screen:'start', introNext:null };
 function now(){ return S.demoNow != null ? S.demoNow : performance.now(); }
 function tm(){ return M.timing(S.save.set.wpm, S.save.set.eff); }
 
@@ -482,23 +514,46 @@ function ensureAudio(){
   } catch(e){}
 }
 function applyAudioSet(){ if (!AC) return; var st = S.save.set; osc.frequency.setValueAtTime(st.freq, AC.currentTime); master.gain.setTargetAtTime(st.mute ? 0 : Math.pow(st.vol/100, 2) * 0.5, AC.currentTime, 0.01); }
-function stopPlay(){ if (!AC) return; var t = AC.currentTime; try { playG.gain.cancelScheduledValues(t + 0.0001); playG.gain.setTargetAtTime(0, t + M.RISE_MS/1000 + 0.001, 0.002); } catch(e){} S.playing = false; }
+function stopPlay(){ S.playId = (S.playId || 0) + 1; S.playing = false; if (!AC) return; var t = AC.currentTime; try { if (playG.gain.cancelAndHoldAtTime) playG.gain.cancelAndHoldAtTime(t); else playG.gain.cancelScheduledValues(0); playG.gain.setTargetAtTime(0, t, 0.002); } catch(e){} S.playing = false; }
+// 遷移で古い画面のタイマーと再生を無効にする。設定中は進行を待つ。
+function clearActions(){ S.epoch++; S.timers.forEach(clearTimeout); S.timers = []; stopPlay(); }
+function later(fn, ms){
+  var epoch = S.epoch;
+  if (S.flowTimers){ S.flowTimers.push(function(){ if (epoch === S.epoch) fn(); }); return; }
+  var id = setTimeout(function run(){
+    S.timers = S.timers.filter(function(x){ return x !== id; });
+    if (epoch !== S.epoch) return;
+    if (!$('#ovSet').classList.contains('hidden')) { id = setTimeout(run, 100); S.timers.push(id); return; }
+    fn();
+  }, ms); S.timers.push(id); return id;
+}
+function navigateHash(mode, replace){
+  var hash = mode ? '#' + mode : '';
+  if (location.hash === hash) return;
+  try { history[replace ? 'replaceState' : 'pushState'](null, '', location.pathname + location.search + hash); } catch(e){}
+}
 // 文字を鳴らす。終わる時刻（performance.now 基準）で cb
 function playText(text, cb){
   ensureAudio();
   var sc = M.schedule(text, tm()), dur = M.totalMs(sc.segs);
-  if (!AC){ setTimeout(function(){ cb && cb(); }, dur + 150); return; }
   stopPlay();
+  if (!AC){ setInfo('音声を利用できません。ブラウザの音声設定を確認してください。'); return; }
+  // 深リンク直後はブラウザの自動再生制限で停止していることがある。実際に再開するまで回答を開けない。
+  if (AC.state !== 'running'){
+    var waitId = S.playId, epoch = S.epoch;
+    try { var resume = AC.resume(); if (resume && resume.then) resume.then(function(){ if (S.epoch === epoch && S.playId === waitId && AC.state === 'running') playText(text, cb); }, function(){}); } catch(e){}
+    return;
+  }
   var t0 = AC.currentTime + 0.06;
   try { playG.gain.cancelScheduledValues(t0 - 0.01); TONE.schedulePlay(playG.gain, sc.segs, t0); } catch(e){}
   S.playing = true;
   var id = S.playId = (S.playId || 0) + 1;
-  setTimeout(function(){ if (S.playId !== id) return; S.playing = false; cb && cb(); }, dur + 60 + 10);
+  later(function(){ if (S.playId !== id) return; S.playing = false; cb && cb(); }, dur + 60 + 10);
 }
 
 // ---- 電鍵 ----
 function keyDown(){
-  if (S.keyDown) return; S.keyDown = true; $('#key').classList.add('on');
+  if (S.keyDown || !S.dec || (S.mode !== 'type' && S.mode !== 'free') || S.screen !== 'game' || !$('#ovSet').classList.contains('hidden') || (S.mode === 'type' && (!S.q || S.q.done))) return; S.keyDown = true; $('#key').classList.add('on');
   ensureAudio(); if (AC) TONE.liveKey(keyG.gain, true, AC.currentTime);
   feed(S.dec.down(now()));
 }
@@ -516,6 +571,7 @@ function keyUp(){
   k.addEventListener('contextmenu', function(e){ e.preventDefault(); });
   window.addEventListener('keydown', function(e){
     if (e.code !== 'Space' && e.key !== ' ') return;
+    if (e.target && /^(BUTTON|SELECT|INPUT)$/.test(e.target.tagName) && e.target.id !== 'key') return;
     if (!$('#ovSet').classList.contains('hidden') || !$('#ovStart').classList.contains('hidden') || !$('#ovResult').classList.contains('hidden')) return;
     e.preventDefault(); if (e.repeat) return;
     if (S.mode === 'type' || S.mode === 'free') keyDown(); else if (S.mode === 'listen') replay();
@@ -530,7 +586,6 @@ function keyUp(){
 function feed(evs){ evs.forEach(onEv); }
 function onEv(e){
   if (e.type === 'down'){
-    if (S.mode === 'type' && S.q && S.q.done) nextType();
     if (S.mode === 'type' && S.q && S.q.tFirst == null) S.q.tFirst = e.t;
     S.marks.push({ t0:e.t, t1:null }); S.lit = null; S.bad = false;
   } else if (e.type === 'el'){
@@ -543,8 +598,8 @@ function onEv(e){
     S.lit = { code:e.code, ch:e.ch, t:e.t }; S.path = ''; S.bad = false;
     var c0 = S.marks.filter(function(m){ return m.cIdx == null && m.t1 != null; });
     if (c0.length){ c0.forEach(function(m){ m.cIdx = 1; }); S.charsOnTape.push({ t0:c0[0].t0, t1:c0[c0.length-1].t1, ch:e.ch || '?' }); }
-    if (S.mode === 'free'){ S.freeText += e.ch || '?'; renderFree(); }
-    if (S.mode === 'type' && S.q && !S.q.done){ S.q.got.push(e.ch || '?'); S.q.gotCodes.push(e.code); if (S.q.got.length >= S.q.target.length) judgeType(); else renderType(); }
+    if (S.mode === 'free'){ S.freeText += e.ch && M.selectedChars(S.save.level, S.save.set.scope).indexOf(e.ch) >= 0 ? e.ch : '?'; renderFree(); }
+    if (S.mode === 'type' && S.q && !S.q.done){ S.q.got.push(e.ch || '×'); S.q.gotCodes.push(e.code); if (S.q.got.length >= S.q.target.length) judgeType(); else renderType(); }
   } else if (e.type === 'word'){
     if (S.mode === 'free'){ S.freeText += ' '; renderFree(); }
   }
@@ -678,11 +733,12 @@ function layout(){
 }
 function enter(mode, opt){
   opt = opt || {};
-  ['#ovStart','#ovResult','#ovSet'].forEach(function(s){ $(s).classList.add('hidden'); });
-  stopPlay(); keyUp();
+  clearActions(); keyUp();
+  ['#ovStart','#ovResult','#ovSet','#ovIntro'].forEach(function(s){ $(s).classList.add('hidden'); });
+  S.screen = 'game'; S.introNext = null;
   S.mode = mode; S.dec = M.makeDecoder({ wpm:S.save.set.wpm, adapt:S.save.set.adapt });
   S.path = ''; S.lit = null; S.bad = false; S.marks = []; S.charsOnTape = []; S.q = null;
-  try { history.replaceState(null, '', location.pathname + location.search + '#' + mode); } catch(e){}
+  if (!opt.fromHistory) navigateHash(mode, !!opt.replace);
   S.round = mode === 'free' ? null : { n:0, total: mode === 'listen' ? M.SC.listenQ : M.SC.typeQ, score:0, streak:0, ok:0, replays:0, qual:[], log:[] };
   if (mode === 'free'){ S.freeText = ''; renderFree(); }
   layout(); setScore();
@@ -698,16 +754,16 @@ function nextListen(){
   S.q = { target:tg, dist:dist, penalty:M.penaltyFor(dist, 'listen'), replays:0, tEnd:null, answered:false, choice:null };
   S.path = ''; S.lit = null; S.bad = false;
   renderListen();
-  playText(tg, function(){ if (S.q && S.q.target === tg && !S.q.answered) S.q.tEnd = performance.now(); });
+  var q = S.q; playText(tg, function(){ if (S.mode === 'listen' && S.q === q && !q.answered){ q.tEnd = performance.now(); renderListen(); } });
 }
-function replay(){ var q = S.q; if (!q || S.mode !== 'listen') return; if (!q.answered){ q.replays++; S.round.replays++; } playText(q.target, function(){ if (!q.answered && q.tEnd == null) q.tEnd = performance.now(); }); renderListen(); }
+function replay(){ var q = S.q; if (!q || S.mode !== 'listen' || S.screen !== 'game' || q.answered || S.playing) return; q.replays++; S.round.replays++; q.tEnd = null; playText(q.target, function(){ if (S.q === q && !q.answered){ q.tEnd = performance.now(); renderListen(); } }); renderListen(); }
 function answerListen(ch){
-  var q = S.q; if (!q || q.answered) return;
+  var q = S.q; if (!q || q.answered || q.tEnd == null || S.playing || S.screen !== 'game' || !$('#ovSet').classList.contains('hidden')) return;
   var tEnd = q.tEnd == null ? performance.now() : q.tEnd, rt = Math.max(0, performance.now() - tEnd);
   var ok = ch === q.target, r = S.round;
   var gpt = M.gain({ mode:'listen', correct:ok, speed:M.speedListen(rt, q.replays), streak:r.streak, penalty:q.penalty });
   q.answered = true; q.choice = ch; q.ok = ok; q.gain = gpt;
-  r.score += gpt; r.n++; if (ok){ r.ok++; r.streak++; } else r.streak = 0;
+  r.score = M.applyScore(r.score, gpt); r.n++; if (ok){ r.ok++; r.streak++; } else r.streak = 0;
   r.log.push({ t:q.target, ok:ok, g:gpt });
   M.updStats(S.save.stats, q.target, ok);
   var adv = M.kochAdvance(S.save, ok); S.save.level = adv.level; S.save.win = adv.win; q.levelUp = adv.up;
@@ -715,45 +771,52 @@ function answerListen(ch){
   S.lit = { code:M.CODE[q.target], ch:q.target }; S.path = ''; S.bad = false;
   renderListen(); setScore();
   if (S.demo) return;
-  if (ok) setTimeout(function(){ if (S.q === q) nextListen(); }, 900);
-  else setTimeout(function(){ if (S.q === q) playText(q.target, function(){ setTimeout(function(){ if (S.q === q) nextListen(); }, 900); }); }, 350);
+  function advance(){ if (S.q !== q || S.screen !== 'game') return; if (q.levelUp){ q.levelUp = false; showIntro(M.KOCH[S.save.level-1], nextListen); } else nextListen(); }
+  if (ok) later(advance, 900);
+  else later(function(){ if (S.q === q){ playText(q.target); later(advance, M.totalMs(M.schedule(q.target, tm()).segs) + 1000); } }, 350);
 }
 function renderListen(){
   var q = S.q, r = S.round, lv = S.save.level;
-  var chars = M.KOCH.slice(0, lv), res = '';
+  var chars = q ? q.dist.map(function(x){ return x.t; }) : M.KOCH.slice(0, lv), res = '';
   if (q && q.answered) res = q.ok ? '<span class="res good">正解 +' + q.gain + '</span>' : '<span class="res bad">' + q.gain + '　正解は ' + q.target + '</span>';
   $('#panel').innerHTML =
     '<div id="prompt"><button class="sbtn pri" id="btnReplay">もう一度聞く</button>' +
-    '<div class="sub">' + (q && q.answered ? '<b>' + q.target + '</b> = ' + codeStr(q.target) + (q.levelUp ? '　<b style="color:var(--amber)">新しい文字 ' + M.KOCH[lv-1] + '</b>' : '') : '鳴った文字を選ぶ。誤答 <b>−' + (q ? q.penalty : 0) + '</b>') +
+    '<div class="sub">' + (q && q.answered ? '<b>' + q.target + '</b> = ' + codeStr(q.target) + (q.levelUp ? '　<b style="color:var(--amber)">新しい文字 ' + M.KOCH[lv-1] + '</b>' : '') : (q && q.tEnd == null && !S.playing ? '音が出ないときは「もう一度聞く」を押す。' : '鳴った文字を選ぶ。') + ' 誤答 <b>−' + (q ? q.penalty : 0) + '</b>') +
     '<br>' + (r.n + (q && !q.answered ? 1 : 0)) + ' / ' + r.total + ' 問</div>' + res + '</div>' +
     '<div id="answers" class="' + (chars.length <= 4 ? 'big' : '') + '">' + chars.map(function(c){
       var cls = q && q.answered ? (c === q.target ? 'ok' : (c === q.choice ? 'ng' : '')) : '';
-      return '<button data-a="' + c + '" class="' + cls + '">' + c + '</button>'; }).join('') + '</div>';
+      return '<button data-a="' + c + '" class="' + cls + '"' + (q && (q.answered || q.tEnd == null || S.playing) ? ' disabled' : '') + '>' + c + '</button>'; }).join('') + '</div>';
   $('#btnReplay').onclick = replay;
   Array.prototype.forEach.call(document.querySelectorAll('#answers button'), function(b){ b.onclick = function(){ answerListen(b.getAttribute('data-a')); }; });
   var w = S.save.win, c = 0; w.forEach(function(x){ c += x; });
-  setInfo('コッホ <b>' + lv + '</b>/' + M.KOCH.length + ' 文字　直近 <b>' + c + '/' + w.length + '</b>（' + M.KOCH_WIN + ' 問で 90% 超→追加）　再生 <b>' + (q ? q.replays : 0) + '</b> 回<br>文字 ' + S.save.set.wpm + ' WPM ／ 間は実効 ' + tm().effWpm + ' WPM（文字間 ' + Math.round(tm().charGap) + ' ms）');
+  setInfo(progressText() + '　再生 <b>' + (q ? q.replays : 0) + '</b> 回<br>文字 ' + S.save.set.wpm + ' WPM ／ 間は実効 ' + tm().effWpm + ' WPM（文字間 ' + Math.round(tm().charGap) + ' ms）');
 }
 
 // 打つ
 function nextType(){
+  stopPlay();
+  // 前問の確定と同時に次の打鍵が始まっていても、その途中の一打を次問へ持ち越さない。
+  if (S.keyDown){ S.keyDown = false; $('#key').classList.remove('on'); if (AC) TONE.liveKey(keyG.gain, false, AC.currentTime); }
+  var oldUnit = S.dec && S.dec.u;
+  S.dec = M.makeDecoder({ wpm:S.save.set.wpm, adapt:S.save.set.adapt });
+  if (S.save.set.adapt && oldUnit) S.dec.u = oldUnit;
   if (S.round.n >= S.round.total) return finishRound();
-  var dist = M.typeDist(S.save.level, S.save.stats), tg = M.pick(dist, Math.random());
-  S.q = { target:tg, dist:dist, penalty:M.penaltyFor(dist, 'type'), el:[], gaps:[], got:[], gotCodes:[], tFirst:null, done:false };
+  var dist = M.selectedTypeDist(S.save.level, S.save.stats, S.save.set.scope), tg = M.pick(dist, Math.random());
+  S.q = { target:tg, dist:dist, scope:S.save.set.scope, penalty:M.penaltyFor(dist, 'type'), el:[], gaps:[], got:[], gotCodes:[], tFirst:null, done:false };
   S.path = ''; S.lit = null; S.bad = false;
   renderType();
 }
 function judgeType(){
-  var q = S.q, r = S.round; q.done = true;
+  var q = S.q, r = S.round; if (!q || q.done || S.mode !== 'type' || S.screen !== 'game') return; q.done = true;
   var ok = q.got.join('') === q.target, qu = M.quality(q.el, q.gaps), wpm = qu.uEst ? 1200 / qu.uEst : 0;
   var gpt = M.gain({ mode:'type', correct:ok, speed:M.speedType(wpm), streak:r.streak, qual:qu.score, penalty:q.penalty });
   q.ok = ok; q.gain = gpt; q.qu = qu; q.wpm = wpm;
-  r.score += gpt; r.n++; if (ok){ r.ok++; r.streak++; } else r.streak = 0;
+  r.score = M.applyScore(r.score, gpt); r.n++; if (ok){ r.ok++; r.streak++; } else r.streak = 0;
   if (qu.score != null) r.qual.push(qu.score);
   r.log.push({ t:q.target, ok:ok, g:gpt });
-  if (q.target.length === 1){ M.updStats(S.save.stats, q.target, ok); var adv = M.kochAdvance(S.save, ok); S.save.level = adv.level; S.save.win = adv.win; }
+  if (q.target.length === 1){ M.updStats(S.save.stats, q.target, ok); if (q.scope === 'learned'){ var adv = M.kochAdvance(S.save, ok); S.save.level = adv.level; S.save.win = adv.win; q.levelUp = adv.up; } }
   persist(); renderType(); setScore();
-  if (r.n >= r.total && !S.demo) setTimeout(function(){ if (S.q === q) finishRound(); }, 1800);
+  if (r.n >= r.total && !S.demo) later(function(){ if (S.q === q) advanceType(); }, 1800);
 }
 function fmt(x, d){ return x == null ? '—' : x.toFixed(d); }
 function renderType(){
@@ -762,12 +825,14 @@ function renderType(){
   var res = '';
   if (q.done) res = q.ok ? '<span class="res good">正解 +' + q.gain + '</span>' : '<span class="res bad">' + q.gain + '</span>';
   $('#panel').innerHTML = '<div id="prompt"><div class="tg">' + q.target + '</div><div class="sub">' +
-    (q.done ? '打った：<b>' + (q.got.join('') || '—') + '</b>　' + (q.ok ? '' : '正しくは ' + codes) + '<br>押すと次の問題' : '電鍵で打つ。誤答 <b>−' + q.penalty + '</b><br>' + (r.n + 1) + ' / ' + r.total + ' 問') +
-    '</div>' + res + (q.done ? '' : '<button class="sbtn" id="btnHear">お手本</button>') + '</div>';
+    (q.done ? '打った：<b>' + (q.got.join('') || '—') + '</b>　' + (q.ok ? '' : '正しくは ' + codes) + '<br>「次の問題」で進む' : '電鍵で打つ。誤答 <b>−' + q.penalty + '</b><br>' + (r.n + 1) + ' / ' + r.total + ' 問') +
+    '</div>' + res + (q.done ? '<button class="sbtn pri" id="btnNextType">次の問題</button>' : '<button class="sbtn" id="btnHear">お手本</button><button class="sbtn" id="btnSkip">わからない</button>') + '</div>';
   var bh = $('#btnHear'); if (bh) bh.onclick = function(){ playText(q.target); };
+  var bn = $('#btnNextType'); if (bn) bn.onclick = advanceType;
+  var bs = $('#btnSkip'); if (bs) bs.onclick = function(){ if (S.keyDown) keyUp(); if (S.q === q && !q.done){ q.got.push('×'); judgeType(); } };
   var qu = q.qu || M.quality(q.el, q.gaps);
   setInfo('長短比 <b>' + fmt(qu.ratio, 2) + '</b>/3.0　短点ばらつき <b>' + (qu.dotCv == null ? '—' : Math.round(qu.dotCv*100) + '%') + '</b>　間/短点 <b>' + fmt(qu.gapRatio, 2) + '</b>/1.0<br>' +
-    'きれいさ <b>' + (qu.score == null ? '—' : qu.score) + '</b>　速さ <b>' + (qu.uEst ? (1200/qu.uEst).toFixed(1) : '—') + '</b> WPM　お手本はこの速さで描く');
+    'きれいさ <b>' + (qu.score == null ? '—' : qu.score) + '</b>　速さ <b>' + (qu.uEst ? (1200/qu.uEst).toFixed(1) : '—') + '</b> WPM<br>' + progressText());
 }
 
 // 自由に打つ
@@ -782,12 +847,13 @@ function renderFree(){
 function infoFree(){
   var u = S.dec.u;
   setInfo('単位 <b>' + Math.round(u) + '</b> ms ≈ <b>' + (1200/u).toFixed(1) + '</b> WPM　追従 ' + (S.save.set.adapt ? 'ON' : 'OFF') +
-    '<br>境目：短点|長点 <b>' + Math.round(2*u) + '</b> ms、文字 <b>' + Math.round(2*u) + '</b> ms、語 <b>' + Math.round(5*u) + '</b> ms');
+    '<br>範囲外の文字は ? で表示　境目：短点|長点 <b>' + Math.round(2*u) + '</b> ms、文字 <b>' + Math.round(2*u) + '</b> ms、語 <b>' + Math.round(5*u) + '</b> ms');
 }
 
 // ---- ラウンドの終わり ----
 function finishRound(){
-  var r = S.round, m = S.mode, prev = S.save.best[m], nb = prev == null || r.score > prev;
+  var r = S.round, m = S.mode; if (!r || S.screen !== 'game' || r.n < r.total) return;
+  clearActions(); S.screen = 'result'; var prev = S.save.best[m], nb = prev == null || r.score > prev;
   if (nb) S.save.best[m] = r.score; persist();
   $('#rsMode').textContent = (m === 'listen' ? '聞く' : '打つ') + '　' + r.total + ' 問';
   $('#rsScore').innerHTML = r.score + '<span style="font-size:16px;color:var(--muted)"> 点</span>' + (nb ? '<span class="newbest">自己ベスト</span>' : '');
@@ -803,18 +869,53 @@ function renderChars(el){
     var st = S.save.stats[c], locked = i >= S.save.level, acc = st && st.n ? Math.round(100 * st.ok / st.n) : null;
     return '<span class="' + (locked ? 'locked' : (acc != null && acc < 70 ? 'weak' : '')) + '">' + c + (acc == null ? '' : '<i>' + acc + '%</i>') + '</span>'; }).join('');
 }
-function showStart(){
-  S.mode = null; stopPlay();
+function progressText(){
+  var w = S.save.win, n = w.reduce(function(a,b){return a+b;},0), next = M.KOCH[S.save.level];
+  return 'コッホ <b>' + S.save.level + '/' + M.KOCH.length + '</b> 文字　直近 <b>' + n + '/' + w.length + '</b>　' + (next ? '次は <b>' + next + '</b>（最短あと ' + M.kochRemaining(S.save) + ' 問正解）' : '全文字');
+}
+function updateProgress(){
+  $('#progress').innerHTML = progressText(); $('#levelSelect').value = S.save.level;
+  $('#scopeStart').value = S.save.set.scope; renderChars($('#progChars'));
+}
+function setLevel(value){
+  var old = S.save.level, p = M.chooseLevel(S.save, value); S.save.level = p.level; S.save.win = p.win; persist(); updateProgress();
+  if (p.level > old) showIntro(M.KOCH[p.level-1], function(){ S.screen = 'start'; });
+}
+function introAudio(ch){
+  var button = $('#introNext'); button.disabled = true; $('#introStatus').textContent = '符号を再生中';
+  playText(ch, function(){ if (S.screen === 'intro'){ button.disabled = false; $('#introStatus').textContent = '再生しました'; } });
+  if (!S.playing){ button.disabled = false; $('#introStatus').textContent = '再生できない場合は「もう一度聞く」を押してください'; }
+}
+function showIntro(ch, next){
+  S.screen = 'intro'; S.introNext = next; S.introChar = ch;
+  $('#introText').textContent = ch + '　' + codeStr(ch);
+  $('#ovIntro').classList.remove('hidden');
+  if (S.demo === 'flow') $('#introNext').disabled = false; else introAudio(ch);
+}
+$('#introHear').onclick = function(){ if (S.screen === 'intro') introAudio(S.introChar); };
+$('#introNext').onclick = function(){
+  if (S.screen !== 'intro') return; stopPlay(); $('#ovIntro').classList.add('hidden');
+  var next = S.introNext; S.introNext = null; S.screen = S.mode ? 'game' : 'start'; if (next) next();
+};
+function advanceType(){
+  var q = S.q; if (S.screen !== 'game' || S.mode !== 'type' || !q || !q.done) return;
+  if (q.levelUp){ q.levelUp = false; showIntro(M.KOCH[S.save.level-1], nextType); } else nextType();
+}
+function showStart(opt){
+  opt = opt || {}; clearActions(); keyUp(); S.screen = 'start'; S.mode = null; S.round = null; S.q = null; S.dec = null; S.path = ''; S.lit = null; S.bad = false; S.marks = []; S.charsOnTape = []; S.introNext = null;
+  ['#ovSet','#ovResult','#ovIntro'].forEach(function(s){ $(s).classList.add('hidden'); });
+  $('#panel').innerHTML = ''; $('#info').innerHTML = ''; setScore(); layout();
   $('#bestListen').textContent = S.save.best.listen == null ? '' : 'ベスト ' + S.save.best.listen;
   $('#bestType').textContent = S.save.best.type == null ? '' : 'ベスト ' + S.save.best.type;
-  renderChars($('#progChars'));
+  updateProgress();
   $('#ovStart').classList.remove('hidden');
-  try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+  if (!opt.fromHistory) navigateHash(null, !!opt.replace);
 }
 
 // ---- 設定 ----
 function openSet(){
-  var st = S.save.set;
+  var st = S.save.set; keyUp(); stopPlay();
+  $('#scopeSet').value = st.scope;
   $('#sWpm').value = st.wpm; $('#sEff').value = st.eff; $('#sFreq').value = st.freq; $('#sVol').value = st.vol;
   $('#sMute').checked = st.mute; $('#sAdapt').checked = st.adapt; $('#sBoard').checked = st.board;
   updSetLabels(); $('#ovSet').classList.remove('hidden');
@@ -829,8 +930,26 @@ function readSet(){
 }
 ['#sWpm','#sEff','#sFreq','#sVol','#sMute','#sAdapt','#sBoard'].forEach(function(s){ $(s).addEventListener('input', readSet); $(s).addEventListener('change', readSet); });
 $('#btnSet').onclick = openSet;
-$('#btnSetOk').onclick = function(){ $('#ovSet').classList.add('hidden'); };
+$('#btnStartSet').onclick = openSet;
+$('#btnSetOk').onclick = function(){
+  $('#ovSet').classList.add('hidden'); stopPlay();
+  if (S.mode === 'listen' && S.screen === 'game' && S.q){
+    var q = S.q;
+    if (!q.answered && q.tEnd == null) playText(q.target, function(){ if (S.q === q && !q.answered){ q.tEnd = performance.now(); renderListen(); } });
+    else if (q.answered) later(function(){ if (S.q !== q || S.screen !== 'game') return; if (q.levelUp){ q.levelUp = false; showIntro(M.KOCH[S.save.level-1], nextListen); } else nextListen(); }, 900);
+  }
+  if (S.screen === 'start') updateProgress();
+};
 $('#btnTest').onclick = function(){ playText('PARIS'); };
+$('#levelSelect').innerHTML = M.KOCH.map(function(c,i){ return i < M.KOCH_START-1 ? '' : '<option value="' + (i+1) + '">' + (i+1) + '：' + c + '</option>'; }).join('');
+$('#levelSelect').onchange = function(){ setLevel(+this.value); };
+$('#levelMinus').onclick = function(){ setLevel(S.save.level-1); };
+$('#levelPlus').onclick = function(){ setLevel(S.save.level+1); };
+function setScope(v){ if (['learned','letters','all'].indexOf(v) < 0) return; S.save.set.scope = v; persist(); $('#scopeStart').value = v; $('#scopeSet').value = v; }
+$('#scopeStart').onchange = function(){ setScope(this.value); };
+$('#scopeSet').onchange = function(){ setScope(this.value); };
+function routeHash(){ var m = /^#(listen|type|free)$/.exec(location.hash); if (m) enter(m[1], {fromHistory:true}); else showStart({fromHistory:true}); }
+window.addEventListener('hashchange', routeHash);
 $('#btnHome').onclick = showStart;
 Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function(b){ b.onclick = function(){ ensureAudio(); enter(b.getAttribute('data-go')); }; });
 $('#btnAgain').onclick = function(){ enter(S.mode); };
@@ -850,7 +969,7 @@ function sizeBoard(){
 }
 function loop(){
   sizeBoard();
-  if (S.dec && S.mode && S.mode !== 'listen' && S.demoNow == null) feed(S.dec.tick(now()));
+  if (S.dec && S.screen === 'game' && $('#ovSet').classList.contains('hidden') && S.mode && S.mode !== 'listen' && S.demoNow == null) feed(S.dec.tick(now()));
   drawBoard(); drawTape();
   if (S.mode === 'free' && performance.now() - lastInfo > 200){ infoFree(); lastInfo = performance.now(); }
   requestAnimationFrame(loop);
@@ -976,7 +1095,55 @@ function keyTest(){
   at(10*u, function(){ feed(S.dec.tick(now()));   // 画面では毎フレームの loop がやる事（ヘッドレスの仮想時間では rAF が間引かれるため）
     res.text = S.freeText; res.ok = S.freeText.trim() === 'K M E E' && res.afterCancel === false && res.afterBlur === false;
     document.documentElement.setAttribute('data-keytest', JSON.stringify(res)); });
-  steps.forEach(function(st){ setTimeout(st[1], st[0]); });
+  steps.forEach(function(st){ later(st[1], st[0]); });
+}
+
+// ---- 画面遷移の自己検査：実時間を待たず本物の出題・採点・復号を呼ぶ ----
+function flowTest(){
+  S.demo = 'flow'; S.flowTimers = []; var count = 0, failures = [];
+  function check(v, name){ count++; if (!v) failures.push(count + ': ' + name); }
+  function visible(id){ return !$(id).classList.contains('hidden'); }
+  try {
+    showStart({fromHistory:true}); check(visible('#ovStart') && S.screen === 'start', 'start');
+    enter('listen', {fromHistory:true}); check(S.screen === 'game' && S.q && S.round.n === 0, 'listen question');
+    var first = S.q; answerListen(first.target); check(S.round.n === 0, 'listen blocked before playback');
+    for (var i=0; i<M.SC.listenQ; i++){
+      var q = S.q, r = S.round, oldScore = r.score; S.playing = false; q.tEnd = performance.now();
+      var ans = i % 3 ? q.target : q.dist.filter(function(x){ return x.t !== q.target; })[0].t;
+      answerListen(ans); check(q.answered && q.ok === (i % 3 !== 0) && r.n === i+1 && r.score === oldScore + q.gain, 'listen answer '+i);
+      answerListen(ans); check(r.n === i+1, 'listen duplicate '+i);
+      if (i+1 < r.total) nextListen();
+    }
+    var lr = S.round; finishRound(); check(S.screen === 'result' && visible('#ovResult') && S.save.best.listen === lr.score && $('#rsBreak').textContent.indexOf(lr.ok + '/' + lr.total) >= 0, 'listen result');
+    enter('listen', {fromHistory:true}); check(S.round.n === 0 && S.round.score === 0 && !visible('#ovResult'), 'again');
+    openSet(); check(visible('#ovSet'), 'settings open'); $('#btnSetOk').click(); check(!visible('#ovSet'), 'settings close');
+    enter('type', {fromHistory:true}); check(S.mode === 'type' && S.q && S.round.n === 0, 'switch type');
+    for (var j=0; j<M.SC.typeQ; j++){
+      var tq = S.q, tr = S.round, before = tr.score;
+      // 実際の復号器に時刻を与え、文字間と最後の一打後の確定を検査する。
+      var text = j % 3 ? tq.target : (tq.target[0] === 'E' ? 'T' : 'E').repeat(tq.target.length);
+      var end = feedHuman(text, 10000+j*100000, 0);
+      check(!tq.done, 'type waits for final gap '+j);
+      feed(S.dec.tick(end + 4*S.dec.u));
+      check(tq.done && tq.ok === (j % 3 !== 0) && tr.n === j+1 && tr.score === before+tq.gain, 'type judged '+j);
+      judgeType(); check(tr.n === j+1, 'type duplicate '+j);
+      if (j+1 < tr.total) advanceType();
+    }
+    var rr = S.round; finishRound(); check(S.screen === 'result' && S.save.best.type === rr.score && $('#rsBreak').textContent.indexOf(rr.ok+'/'+rr.total) >= 0, 'type result');
+    enter('free', {fromHistory:true}); check(S.mode === 'free' && !S.round && !visible('#ovResult'), 'free');
+    enter('type', {fromHistory:true}); S.q.target = '?';
+    feed([{type:'char', code:'......', ch:null, t:1}]);
+    check(S.q.done && !S.q.ok && S.q.got[0] === '×', 'invalid code is not question mark');
+    var called = false; later(function(){ called = true; }, 1); var stale = S.flowTimers[S.flowTimers.length-1];
+    enter('free', {fromHistory:true}); stale(); check(!called && S.mode === 'free', 'old timer cancelled on mode change');
+    showIntro('U', function(){}); check(S.screen === 'intro' && visible('#ovIntro') && $('#introText').textContent.indexOf(codeStr('U')) >= 0, 'new letter introduction');
+    $('#introNext').click(); check(S.screen === 'game' && !visible('#ovIntro'), 'introduction closes');
+    history.replaceState(null, '', location.pathname + location.search + '#listen'); routeHash(); check(S.mode === 'listen' && S.round.n === 0, 'hash enters listen');
+    history.replaceState(null, '', location.pathname + location.search); routeHash(); check(S.screen === 'start' && !S.round, 'hash returns home');
+    showStart({fromHistory:true}); check(S.screen === 'start' && !S.q && !S.round && visible('#ovStart'), 'return home');
+  } catch(e){ failures.push('exception: ' + (e.stack || e)); }
+  clearActions(); S.flowTimers = null; var result = failures.length ? 'FLOW FAIL ' + failures.join(' | ') : 'FLOW OK ' + count + '/' + count;
+  document.title = result; $('#selftest').textContent = result; $('#selftest').classList.remove('hidden');
 }
 
 // ---- 起動 ----
@@ -992,11 +1159,12 @@ try {
     audioTest().then(function(r){ document.documentElement.setAttribute('data-audiotest', JSON.stringify(r)); document.title = 'AUDIOTEST ' + (r.ok ? 'OK' : 'NG'); },
                      function(e){ document.documentElement.setAttribute('data-audiotest', JSON.stringify({ ok:false, err:String(e) })); });
   }
-  if (qp('keytest')) keyTest();
   var dm = qp('demo'), hm = /^#(listen|type|free)$/.exec(location.hash || '');
-  if (dm) runDemo(dm);
-  else if (hm) enter(hm[1]);
-  else showStart();
+  if (qp('selftest') === 'flow') flowTest();
+  else if (qp('keytest')) keyTest();
+  else if (dm) runDemo(dm);
+  else if (hm) enter(hm[1], {fromHistory:true});
+  else showStart({fromHistory:true});
   requestAnimationFrame(loop);
   document.documentElement.setAttribute('data-boot', 'ok');
 } catch(e){ showErr(e && e.message ? e.message : String(e)); document.documentElement.setAttribute('data-boot', 'err'); }
