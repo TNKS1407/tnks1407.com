@@ -1066,7 +1066,17 @@ var RUN = {
       note:'入力1 をゆっくり ±100 mV で振り、入力2 は電圧源で 0 V に固定（式と同じ「両方のベースを低いインピーダンスで駆動」）。2本のコレクタ電流が1つのテール電流を分け合って入れ替わる。※入力2 を 47 kΩ だけで 0 V にすると、ベース電流×47 kΩ ≈ 40 mV ずれて釣り合いが崩れ、片側の利得も ≈ 25 倍まで下がる（解いて確かめた。Rb/(β+1) ≈ 235 Ω がエミッタ側に足されるため）' },
   6:{ ref:'GND', src:[{net:'VCC', dc:9, label:'+9V'},{a:'IN', b:'GND', tri:{lo:0, hi:5, T:4}, label:'入力 0〜5V'}], method:'be', dt:2e-3, tEnd:4,
       scope:[{p:'IN', name:'入力'},{p:'C2', name:'出力（Q2 のコレクタ）'}], xy:{x:'IN', y:'C2', xn:'入力', yn:'出力'}, view:[0,4], speed:1, scopeWin:4,
-      note:'入力を 0→5→0 V の三角波で 4 秒かけて往復。下の X-Y が行きと帰りで違う道を通る＝ヒステリシス' }
+      note:'入力を 0→5→0 V の三角波で 4 秒かけて往復。下の X-Y が行きと帰りで違う道を通る＝ヒステリシス' },
+  10:{ ref:'GND', src:[{net:'VP', dc:9, label:'+9V'},{net:'VN', dc:-9, label:'−9V'}], method:'trap', dt:2e-6, tEnd:0.02, seed:{C1:0.01},
+      seedNote:'起動の種：C1 に最初だけ 10 mV 足した（つり合ったままだと、解いても揺れ始めない）。出力（J2）は無負荷',
+      scope:[{p:'OUT', name:'出力'},{p:'P', name:'＋入力（出力の 1/3）'}], view:[0,0.02], speed:1/200, scopeWin:0.006 },
+  11:{ ref:'GND', src:[{net:'VCC', dc:9, label:'+9V'}], method:'trap', dt:1.1e-8, tEnd:1e-4, seed:{C1:0.1},
+      seedNote:'起動の種：C1 に最初だけ 0.1 V 足した。L1 は損失ゼロの理想コイル、出力は取り出していない（振幅はトランジスタが切れる所で決まる）',
+      scope:[{p:'C', name:'コレクタ'},{p:'E', name:'エミッタ'}], view:[0,1e-4], speed:1e-5, scopeWin:1e-5 },
+  12:{ ref:'GND', src:[{net:'VIN', dc:12, label:'+12V'}], method:'trap', dt:5e-8, tEnd:3e-4,
+      coil:[{ref:'P', a:'DA', ct:'CT', b:'DB', lp:4e-6, k:0.98}], load:[{a:'DA', b:'DB', r:14}], seed:{'P.a':0.5}, lzero:true,
+      seedNote:'一次コイルは面の定数 L_p = 4 µH（仮の値）を半分ずつに分け、結合係数 k = 0.98 と仮定。負荷は出力 50 W 相当を一次側から見た抵抗 14 Ω（タンク電圧 ≈ πV の実効値 26.7 V から 26.7²/50）を両ドレイン間に置いた。電源を入れた瞬間（コイルの電流 0）から始め、起動の種として片側のコイルに最初だけ 0.5 A。MOSFET は 2乗則の模型（しきい値 3 V、V_GS = 10 V でオン抵抗 ≈ 17 mΩ の代表値、ゲート容量は入れていない）',
+      scope:[{p:'DA', name:'ドレイン DA（Q1）'},{p:'DB', name:'ドレイン DB（Q2）'}], view:[2e-4,3e-4], speed:1e-5, scopeWin:4e-5 }
 };
 STAGES.forEach(function(st){ if (RUN[st.id]) st.run = RUN[st.id]; });
 
@@ -1417,7 +1427,7 @@ function wisdom(si){
     return { f:f, gain:G, onset:onset, lines:[
       '<span class="eq">f = 1/(2πRC) = 1/(2π × ' + fmtR(R) + ' × ' + fmtC(C) + ') ≈ ' + fmtNum(f/1e3) + ' kHz</span>。この周波数でだけ、ブリッジ（R1C1 の直列と R2C2 の並列）は出力のちょうど 1/3 を、ずれなしの位相で ＋入力へ返す。',
       '<span class="eq">回り続けるには利得がちょうど 3。実際は 1 + R3/R4 = 1 + ' + fmtR(P.R3.v) + '/' + fmtR(P.R4.v) + ' = ' + fmtNum(G) + ' 倍</span>（> 3 なので発振が立ち上がる）。ちょうど 3 では自然には始まらず、3 を超えたままだと振幅が育ち続けて頭が潰れる。',
-      'そこで逆向きに並べたダイオード2本：R3 の電圧が V_F（≈ 0.6 V と置く）に届くと、どちらの半波でもどちらか1本が導通して利得を 3 へ引き戻す。効き始めは出力 ≈ V_F×(R3+R4)/R3 ≈ ' + fmtNum(onset) + ' V、振幅はその少し上で落ち着く（近似）。2本が互いに逆向き、が主役。'] };
+      'そこで逆向きに並べたダイオード2本：R3 の電圧が V_F（≈ 0.6 V と置く）に届くと、どちらの半波でもどちらか1本が導通して利得を 3 へ引き戻す。V_F ≈ 0.6 V と置くと、効き始めは出力 ≈ V_F×(R3+R4)/R3 ≈ ' + fmtNum(onset) + ' V──これは粗い上限の目安で、R3 に流れるのは数十 µA なので、ダイオードは 0.6 V より低い所から効きはじめ、振幅はこれより小さく落ち着く。2本が互いに逆向き、が主役。'] };
   }
   if (st.id===12){
     var V=st.vcc, Lp=st.lp, C=P.C1.v, f=1/(2*Math.PI*Math.sqrt(Lp*C)), Vpk=Math.PI*V, Ires=Vpk/(2*Math.PI*f*Lp), Iin=st.pout/V,
@@ -1578,7 +1588,7 @@ function build(si){
     else if (k==='Q'){ add({t:'Q', ref:ref, c:at(ref,'C'), b:at(ref,'B'), e:at(ref,'E'), m:NPN});
       add({t:'C', ref:ref+'.cbe', a:at(ref,'B'), b:at(ref,'E'), c:NPN.cbe, hide:true}); add({t:'C', ref:ref+'.cbc', a:at(ref,'B'), b:at(ref,'C'), c:NPN.cbc, hide:true}); }
     else if (k==='M'){ add({t:'M', ref:ref, d:at(ref,'D'), g:at(ref,'G'), s:at(ref,'S'), m:NMOS_IRFZ44N}); diode(ref+'.body', at(ref,'S'), at(ref,'D'), DMODEL.body); }
-    else if (k==='U' && p.model==='TL071') add({t:'OA', ref:ref, p:at(ref,'3'), n:at(ref,'2'), o:at(ref,'6'), vp:at(ref,'7'), vn:at(ref,'4'), m:OPAMP});
+    else if (k==='U' && p.model==='TL071') add({t:'OA', ref:ref, p:at(ref,'3'), n:at(ref,'2'), o:at(ref,'6'), railP:at(ref,'7'), railN:at(ref,'4'), m:OPAMP});   // 電源の足は railP/railN（vp・ip はコンデンサの履歴の名前なので使わない）
     else if (k==='U' && p.model==='NE555'){
       var x1=node('#'+ref+'.x');
       add({t:'R', ref:ref+'.r1', a:at(ref,'8'), b:at(ref,'5'), g:1/5000, hide:true});
@@ -1669,9 +1679,10 @@ function nl(A,b,terms,I0,Jm,vars,x){
 }
 function devI(e, V){
   if (e.t==='M'){ var vd=V(e.d), vg=V(e.g), vs=V(e.s), sw=vd<vs, D=sw?vs:vd, S=sw?vd:vs, vgs=vg-S, vds=D-S, m=e.m;
-    var s=0.05, ov=s*Math.log(1+Math.exp(Math.min((vgs-m.vth)/s,60))), id = vds<ov ? m.k*(ov*vds-vds*vds/2) : m.k/2*ov*ov*(1+m.lam*(vds-ov));
+    // なめらかなしきい値（大きい側は z そのまま。前は 60 で頭打ちにしていて ov が 3 V で止まっていた）
+    var s=0.05, z=(vgs-m.vth)/s, ov = z>30 ? s*z : s*Math.log(1+Math.exp(z)), id = vds<ov ? m.k*(ov*vds-vds*vds/2) : m.k/2*ov*ov*(1+m.lam*(vds-ov));
     return sw ? [-id, 0, id] : [id, 0, -id]; }
-  var mo=e.m, hi=V(e.vp)-mo.head, lo=V(e.vn)+mo.head, mid=(hi+lo)/2, hw=Math.max(0.1,(hi-lo)/2), tgt=mid+hw*Math.tanh(mo.a*(V(e.p)-V(e.n))/hw);
+  var mo=e.m, hi=V(e.railP)-mo.head, lo=V(e.railN)+mo.head, mid=(hi+lo)/2, hw=Math.max(0.1,(hi-lo)/2), tgt=mid+hw*Math.tanh(mo.a*(V(e.p)-V(e.n))/hw);
   return [(V(e.o)-tgt)/mo.ro];
 }
 
@@ -1698,7 +1709,7 @@ function runner(si, opt){
   // 初期条件の種（画面の注に出す）
   // seed：直流の動作点に足す種（コンデンサは電圧、インダクタは電流）。足したことは画面の注に出す
   ck.els.forEach(function(e){ if (e.t==='C'){ e.vp=Vn(e.a)-Vn(e.b)+((R.seed&&R.seed[e.ref])||0); e.ip=0; }
-    if (e.t==='L'){ e.ip=x[ck.nn+e.k]+((R.seed&&R.seed[e.ref])||0); e.vp=Vn(e.a)-Vn(e.b); } });
+    if (e.t==='L'){ e.ip=(R.lzero?0:x[ck.nn+e.k])+((R.seed&&R.seed[e.ref])||0); e.vp=Vn(e.a)-Vn(e.b); } });   // lzero：電源を入れた瞬間から（コイルの電流 0 から）始める
   var stored0=0; ck.els.forEach(function(e){ if (e.t==='C') stored0+=0.5*e.c*e.vp*e.vp; if (e.t==='L') stored0+=0.5*e.l*e.ip*e.ip; });
   var steps=Math.round(tEnd/h), decim=Math.max(1, Math.ceil(steps/(opt.maxSamples||20000))), rec={t:[], v:[], i:[]}, fails=0;
   var energy={src:0, diss:0};
@@ -1775,7 +1786,7 @@ function stats(a){ var mn=Infinity, mx=-Infinity, s=0; a.forEach(function(v){ if
 // ---- 式の値と解いた値を並べる（UI と test_sim.js が同じ表を使う）。許容差は面ごとに決め、理由を書く ----
 function compare(si, res){
   var st=J.STAGES[si], w=J.wisdom(si), P=st.parts, rows=[], R=st.run, tt=res.rec.t;
-  var row=function(name, f, x, unit, ok, rule, note){ rows.push({name:name, formula:f, sim:x, unit:unit, diff:(x-f)/f, ok:ok, rule:rule, note:note||''}); };
+  var row=function(name, f, x, unit, ok, rule, note){ rows.push({name:name, formula:f, sim:x, unit:unit, diff: f==null ? null : (x-f)/f, ok:ok, rule:rule, note:note||''}); };   // f が null の行は「式の値なし」（解いた値と判定だけ）
   var win=function(p){ return stats(window_(tt, series(res,p), R.view[0], R.view[1])); };
   if (st.id===1){
     var y=series(res,'Q1C'), T=period(tt,y,2.5,R.view[0]), sw1=win('Q1C').pp, sw2=win('Q2C').pp, vbe=0.65,
@@ -1808,7 +1819,7 @@ function compare(si, res){
     row('テール電流', w.It*1e3, i5[z]*1e3, 'mA', Math.abs(i5[z]/w.It-1)<0.10, '±10%');
     row('片側の利得（入力0付近）', w.Asingle, gain, '倍', Math.abs(gain/w.Asingle-1)<0.10, '±10%', '入力1 だけを ±5 mV 動かしたときの Q1 コレクタの傾き（g_m·Rc/2）');
     var q1=series(res,'I:Q1'), q2=series(res,'I:Q2'), kmax=0, kmin=0; vb.forEach(function(v,k){ if (v>vb[kmax]) kmax=k; if (v<vb[kmin]) kmin=k; });
-    row('入れ替わり：入力 +0.1 V で Q1 の分け前', 1, q1[kmax]/(q1[kmax]+q2[kmax]), '', q1[kmax]/(q1[kmax]+q2[kmax])>0.9 && q2[kmin]/(q1[kmin]+q2[kmin])>0.9, '9割以上が片側へ', '−0.1 V では Q2 が '+Math.round(q2[kmin]/(q1[kmin]+q2[kmin])*100)+'%');
+    row('入れ替わり：入力 +0.1 V で Q1 の分け前', null, q1[kmax]/(q1[kmax]+q2[kmax]), '', q1[kmax]/(q1[kmax]+q2[kmax])>0.9 && q2[kmin]/(q1[kmin]+q2[kmin])>0.9, '9割以上が片側へ', '−0.1 V では Q2 が '+Math.round(q2[kmin]/(q1[kmin]+q2[kmin])*100)+'%');
   }
   if (st.id===6){
     var xin=series(res,'IN'), il=series(res,'I:LED1'), mid=(stats(il).max+stats(il).min)/2, up=null, dn=null;
@@ -1818,6 +1829,26 @@ function compare(si, res){
     row('上りのしきい値', w.VUT, up==null?NaN:up, 'V', up!=null && Math.abs(up-w.VUT)<0.2, '±0.2 V');
     row('下りのしきい値', w.VLT, dn==null?NaN:dn, 'V', dn!=null && Math.abs(dn-w.VLT)<0.2, '±0.2 V');
     var ion=stats(il).max; row('LED の電流（点灯中）', w.Iled*1e3, ion*1e3, 'mA', Math.abs(ion/w.Iled-1)<0.10, '±10%');
+  }
+  if (st.id===10){
+    var yo10=series(res,'OUT'), T10=period(tt,yo10,0,0.012), a10=win('OUT'), A10=(a10.max-a10.min)/2;
+    rows.push({name:'周波数', formula:w.f, sim:1/T10, unit:'Hz', diff:(1/T10-w.f)/w.f, ok:Math.abs(1/T10/w.f-1)<0.10, rule:'±10%', note:''});
+    var y0=window_(tt,yo10,0.0,0.002), a0=stats(y0);
+    var a10e=stats(window_(tt,yo10,0.016,0.02)), A10e=a10e.pp/2, a10m=stats(window_(tt,yo10,0.012,0.016)).pp/2;
+    row('定常の振幅（片側）', w.onset, A10e, 'V', A10e<w.onset && A10e>0.3*w.onset && Math.abs(A10e/a10m-1)<0.03, '目安（上限）以下・0.3倍以上、かつ落ち着いている（±3%）',
+      '最初の 2 ms の振れは '+fmt(a0.pp/2*1000)+' mV。種から育って、ダイオードが利得を 3 に戻す所で落ち着く。目安の 0.6 V は mA 級の V_F で、R3 の数十 µA ではもっと低い電圧から効くので、振幅は目安より小さい');
+  }
+  if (st.id===11){
+    var yc=series(res,'C'), mc=stats(window_(tt,yc,8e-5,1e-4)).mean, T11=period(tt,yc,mc,8e-5), a11=stats(window_(tt,yc,8e-5,1e-4));
+    rows.push({name:'周波数', formula:w.f/1e3, sim:1/T11/1e3, unit:'kHz', diff:(1/T11-w.f)/w.f, ok:Math.abs(1/T11/w.f-1)<0.10, rule:'±10%', note:'トランジスタの接合容量（C_BE 50 pF）が C2 に並ぶぶん、少し低く出る'});
+    row('コレクタの振れ（定常）', null, a11.pp, 'V', a11.pp>0.5, '0.5 V 以上で回り続ける', '振幅はトランジスタが切れる所で決まる（損失ゼロのコイル、出力なし）');
+  }
+  if (st.id===12){
+    var da=series(res,'DA'), db=series(res,'DB'), T12=period(tt,da,st.vcc,R.view[0]), pa=win('DA'), pb=win('DB'), alt=0, n12=0;
+    for (var q12=0;q12<tt.length;q12++) if (tt[q12]>=R.view[0]){ n12++; if ((da[q12]>2) !== (db[q12]>2)) alt++; }
+    rows.push({name:'周波数', formula:w.f/1e3, sim:1/T12/1e3, unit:'kHz', diff:(1/T12-w.f)/w.f, ok:Math.abs(1/T12/w.f-1)<0.10, rule:'±10%', note:''});
+    row('ドレインのピーク', w.Vpk, (pa.max+pb.max)/2, 'V', Math.abs((pa.max+pb.max)/2/w.Vpk-1)<0.20, 'π×電源の ±20%', 'π×電源は「チョークで電流一定・半波正弦」の理想。チョークの電流のゆれと負荷のぶんずれる。耐圧 55 V に対して '+fmt(Math.max(pa.max,pb.max))+' V');
+    row('交互に半波', null, alt/n12, '', alt/n12>0.8, '8割以上の時間、片方だけが持ち上がる', '片方のドレインが山の間、もう片方は ≈ 0 V（ゼロ電圧で切り替わる）');
   }
   if (st.id===8){
     var o8=win('OUT');
@@ -2467,8 +2498,8 @@ function simAccept(si, res){   // 検算（test_sim.js と同じ表）が通ら�
 function simShowCmp(si){
   var st=J.STAGES[si], R=st.run, fmt=function(v){ return String(Number(v.toPrecision(3))); };
   var html='<b>解いた結果</b>（同じネットリスト・同じ定数を、節点解析とニュートン法で時間を刻んで解いた）'+
-    SIMV.rows.map(function(r){ var d=(r.diff>=0?'+':'')+(r.diff*100).toFixed(1)+'%';
-      return '<div>'+r.name+'：式 <b>'+fmt(r.formula)+'</b> ／ 解 <b>'+fmt(r.sim)+'</b> '+r.unit+'（'+d+'）<span class="'+(r.ok?'ok':'ng')+'">'+(r.ok?' 検算OK':' 合わない')+'</span>'+(r.note?'<small>'+r.note+'</small>':'')+'</div>'; }).join('')+
+    SIMV.rows.map(function(r){ var d = r.diff==null ? '' : '（'+(r.diff>=0?'+':'')+(r.diff*100).toFixed(1)+'%）';
+      return '<div>'+r.name+'：'+(r.formula==null ? '' : '式 <b>'+fmt(r.formula)+'</b> ／ ')+'解 <b>'+fmt(r.sim)+'</b> '+r.unit+d+'<span class="'+(r.ok?'ok':'ng')+'">'+(r.ok?' 検算OK':' 合わない')+'</span>'+(r.note?'<small>'+r.note+'</small>':'')+'</div>'; }).join('')+
     (R.seedNote ? '<small>'+R.seedNote+'</small>' : '')+
     '<small>素子は代表値の模型（ダイオード＝ショックレーの式、トランジスタ＝エバース・モル＋接合容量、555＝比較器とフリップフロップの振る舞い）。型番のデータシートを写したものではない。</small>';
   var c=$('#simCmp'); c.innerHTML=html; c.classList.remove('hidden');
@@ -2522,7 +2553,7 @@ function drawScope(tsim){
     ctx.stroke(); });
   ctx.textAlign='left'; ctx.textBaseline='alphabetic'; var lx=32;
   R.scope.forEach(function(sc,i){ ctx.fillStyle=cols[i]; ctx.fillText(sc.name, lx, f.h-4); lx+=ctx.measureText(sc.name).width+12; });
-  ctx.fillStyle='#9fb3a8'; ctx.textAlign='right'; ctx.fillText('横 '+(win>=1?win.toFixed(0)+' s':(win*1000).toFixed(0)+' ms')+' 幅', f.w-6, f.h-4);
+  ctx.fillStyle='#9fb3a8'; ctx.textAlign='right'; ctx.fillText('横 '+(win>=1?win.toFixed(0)+' s': win>=1e-3 ? (win*1000).toFixed(0)+' ms' : (win*1e6).toFixed(0)+' µs')+' 幅', f.w-6, f.h-4);
   if (R.xy) drawXY(tsim);
 }
 function drawXY(tsim){
@@ -2663,7 +2694,7 @@ function demoHl(){ var p=qp('p'), h=qp('hl'), v=qp('v');
   else if (h){ var re=document.querySelector('#clWis .ref[data-ref="'+h+'"]'); setHl([h], re ? re.closest('p') : null, re); }
   else drawFig(); }
 function runDemo(dm){
-  if (dm==='simtime'){ var out={}; [1,9,3,8,7,2,4,5,6].forEach(function(id){ var t0=performance.now(), r=SIM.run(J.siById(id)); out['s'+id]={ms:Math.round(performance.now()-t0), err:r.err||null, ok: r.err?false:SIM.compare(J.siById(id),r).every(function(q){ return q.ok; })}; });
+  if (dm==='simtime'){ var out={}; [1,9,3,8,7,2,4,5,6,10,11,12].forEach(function(id){ var t0=performance.now(), r=SIM.run(J.siById(id)); out['s'+id]={ms:Math.round(performance.now()-t0), err:r.err||null, ok: r.err?false:SIM.compare(J.siById(id),r).every(function(q){ return q.ok; })}; });
     document.documentElement.setAttribute('data-simtime', JSON.stringify(out)); return; }
   if (dm==='exclick'){ var before=lsGet(LS_KEY); showStart(); document.querySelectorAll('.stg .exb')[10].click(); var r=document.querySelector('#clWis .ref'); r.click(); $('#cFig').click();
     document.documentElement.setAttribute('data-ex', JSON.stringify({explain:$('#ovClear').classList.contains('explain'), shown:!$('#ovClear').classList.contains('hidden'), hl:Object.keys(FIG.hl), refOn:document.querySelectorAll('#clWis .ref.on').length, big:$('#fig').classList.contains('big'), stage:$('#clStage').textContent, saveUnchanged: lsGet(LS_KEY)===before, gameStarted: !!S.started })); return; }
