@@ -86,6 +86,23 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
 .btns button{flex:1;min-width:120px;padding:11px 8px;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:14px}
 .btns button.pri{background:var(--mask);color:#fff;border-color:var(--mask);font-weight:700}
 .foot{font-size:11px;color:var(--faint);margin-top:18px;line-height:1.6}
+/* 回路図｜基板の図（クリア画面・解説） */
+.fig{margin-top:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.figtabs{display:flex;align-items:center;gap:4px;padding:4px 6px;border-bottom:1px solid var(--border)}
+.figtabs button{padding:4px 12px;border-radius:7px;background:transparent;font-size:12.5px;color:var(--muted)}
+.figtabs button.on{background:var(--mask);color:#fff}
+.figtabs .hint{margin-left:auto;font-size:10.5px;color:var(--faint)}
+#cFig{display:block;width:100%;height:230px;touch-action:manipulation}
+.fig.big #cFig{height:62vh}
+.fig.pcb{background:#2b2a26}
+.wis p{cursor:pointer;border-radius:6px;padding:1px 3px;margin:0 -3px 4px}
+.wis p.on{background:#fff3e2}
+.wis .ref{font-family:var(--mono);font-weight:700;color:var(--teal);border-bottom:1.5px dotted var(--teal);padding:0 1px;cursor:pointer}
+.wis .ref.on{color:#fff;background:var(--amber);border-bottom-color:var(--amber);border-radius:3px}
+.wishint{font-size:11px;color:var(--faint);margin:0 0 4px}
+#ovClear.explain .rec{display:none}
+#ovClear:not(.explain) .ex{display:none}
+.stg .exb{font-size:11.5px;padding:5px 9px;border-radius:8px;background:#fff;border:1px solid var(--border);color:var(--teal);white-space:nowrap}
 body.embed #btnHome{display:none}
 </style>
 </head>
@@ -129,17 +146,29 @@ body.embed #btnHome{display:none}
 
 <div id="ovClear" class="ov hidden"><div class="ovin">
   <div class="kv" id="clStage"></div>
-  <div class="big" id="clTime"></div>
+  <div class="rec"><div class="big" id="clTime"></div>
   <div class="kv" id="clBreak"></div>
-  <div class="kv" id="clBest"></div>
-  <div class="sec"><h3>この回路の知恵</h3><div class="wis" id="clWis"></div></div>
-  <div class="sec" id="clRdSec"><h3>表示の読み方（答え合わせ）</h3><div class="rd" id="clRd"></div></div>
-  <div class="btns">
-    <button class="pri" id="btnAgain">もう一度</button>
-    <button id="btnNext">次の面</button>
-    <button id="btnSel">面を選ぶ</button>
-    <button id="btnShare">X でシェア</button>
+  <div class="kv" id="clBest"></div></div>
+  <!-- ボタンは回路図より上に：長いページの底に沈めない（固定バーにすると390pxで図と本文の見える範囲が削られるので、上に置いて最後にもう一度） -->
+  <div class="btns rec">
+    <button class="pri" data-act="next" id="btnNext">次の面へ</button>
+    <button data-act="again" id="btnAgain">もう一度</button>
+    <button data-act="sel" id="btnSel">面えらび</button>
   </div>
+  <div class="btns ex">
+    <button class="pri" data-act="play">この面で遊ぶ</button>
+    <button data-act="sel">面えらび</button>
+  </div>
+  <div class="fig" id="fig"><div class="figtabs"><button data-v="sch" class="on">回路図</button><button data-v="pcb">基板</button><span class="hint">図をタップで拡大</span></div><canvas id="cFig"></canvas></div>
+  <div class="sec"><h3>この回路の知恵</h3><div class="wishint">文の中の部品番号（または段落）をタップすると、図の上で光る</div><div class="wis" id="clWis"></div></div>
+  <div class="sec" id="clRdSec"><h3>表示の読み方（答え合わせ）</h3><div class="rd" id="clRd"></div></div>
+  <div class="btns rec">
+    <button class="pri" data-act="next">次の面へ</button>
+    <button data-act="again">もう一度</button>
+    <button data-act="sel">面えらび</button>
+    <button data-act="share" id="btnShare">X でシェア</button>
+  </div>
+  <div class="btns ex"><button class="pri" data-act="play">この面で遊ぶ</button><button data-act="sel">面えらび</button></div>
 </div></div>
 
 <script id="core">
@@ -1356,8 +1385,8 @@ function wisdom(si){
     var V=st.vcc, Lp=st.lp, C=P.C1.v, f=1/(2*Math.PI*Math.sqrt(Lp*C)), Vpk=Math.PI*V, Ires=Vpk/(2*Math.PI*f*Lp), Iin=st.pout/V,
         Pg=V*V/P.R1.v*0.5, VDSS=55, VGSmax=20;
     return { f:f, Vpk:Vpk, Ires:Ires, Iin:Iin, Pgate:Pg, VDSS:VDSS, VGSmax:VGSmax, Vgs:Math.min(V, P.ZD1.vz), lines:[
-      '片方のドレインが下がると、たすき掛けのダイオードが相手のゲートを引き下ろして止める。共振が電圧をゼロまで戻したところで役が入れ替わる──ゼロ電圧スイッチング。だからダイオードは速い UF4007（遅い 1N4007 はよくある間違い）。',
-      '<span class="eq">f = 1/(2π√(L_p·C)) = 1/(2π√(' + fmtL(Lp*1e6) + ' × ' + fmtC(C) + ')) ≈ ' + fmtNum(f/1e3) + ' kHz</span>（L_p は一次コイル 5T+5T 全体のインダクタンス。' + fmtL(Lp*1e6) + ' は仮の値で、実物はコアと巻き方で変わる）。<span class="eq">ドレインのピーク ≈ π × ' + V + ' V ≈ ' + fmtNum(Vpk) + ' V</span>、IRFZ44N の耐圧 ' + VDSS + ' V に収まる。',
+      '片方のドレインが下がると、たすき掛けのダイオード（D1・D2）が相手のゲートを引き下ろして止める（ゲートは ZD1・ZD2 で 12 V に抑える）。共振が電圧をゼロまで戻したところで役が入れ替わる──ゼロ電圧スイッチング。だからダイオードは速い UF4007（遅い 1N4007 はよくある間違い）。',
+      '<span class="eq">f = 1/(2π√(L_p·C1)) = 1/(2π√(' + fmtL(Lp*1e6) + ' × ' + fmtC(C) + ')) ≈ ' + fmtNum(f/1e3) + ' kHz</span>（L_p は一次コイル 5T+5T 全体のインダクタンス。' + fmtL(Lp*1e6) + ' は仮の値で、実物はコアと巻き方で変わる）。<span class="eq">ドレインのピーク ≈ π × ' + V + ' V ≈ ' + fmtNum(Vpk) + ' V</span>、IRFZ44N の耐圧 ' + VDSS + ' V に収まる。',
       '太い銅が大電流の通り道。共振ループは小さく太く（ループを回る電流 ≈ πV/(2πf·L_p) ≈ ' + fmtNum(Ires) + ' A、電源側は仮に ' + st.pout + ' W 取り出して ≈ ' + fmtNum(Iin) + ' A）。',
       '実物は二次側に高電圧が出て、MOSFET とチョークは大電流で熱くなる。組むなら放熱と、出力に触れない置き方を先に。'] };
   }
@@ -1388,6 +1417,19 @@ function netCurrents(si){
   return r;
 }
 
+// ---- 知恵の文に出てくる部品番号（R2・C1・Q1・ZD1・LED1・JP1 …）。英字に続く所（2SC1815 の C1815、TL071 の L071 など）は拾わない ----
+var REF_RE = /(?<![A-Za-z])(ZD|LED|JP|R|C|Q|D|U|L|J)(\d+)(?![0-9])/g;
+function refTokens(text){ var out=[], m, plain=String(text).replace(/<[^>]*>/g,' '); REF_RE.lastIndex=0; while ((m=REF_RE.exec(plain))) out.push(m[1]+m[2]); return out; }
+function refsInText(si, text){ var st=STAGES[si], seen={}, out=[]; refTokens(text).forEach(function(r){ if (st.parts[r] && !seen[r]){ seen[r]=1; out.push(r); } }); return out; }
+// 解説・クリア画面用：全部品を正しい場所・正しい向きで載せた状態（採点はしない。記録にも触らない）
+function solvedGame(si){
+  var g=newGame(si,'easy',rngOf(1)), used={};
+  for (var ref in g.st.parts){ var fp=g.st.parts[ref]; if (fp.pre) continue;
+    var t=g.tray.filter(function(x){ return !used[x.id] && valKey(x.spec)===valKey(fp); })[0]; used[t.id]=1;
+    t.at=ref; t.o = POLAR[fp.kind] ? correctOrient(g.st,ref) : 0; g.placed[ref]=t.id; }
+  return g;
+}
+
 // ---- 保存（端末の localStorage）。壊れていても既定値で起動 ----
 function parseSave(str){
   var out={best:{}, mode:'easy'};
@@ -1410,7 +1452,7 @@ function shareText(si, mode, tenths, miss){
   return '実装！ ' + stageNo(si) + '面「' + st.name + '」' + (mode==='hard'?'ハード':'イージー') + 'を ' + fmtT(tenths) + ' 秒で実装（ミス' + miss + '）#実装ゲーム' + (SITE_URL ? ' ' + SITE_URL : '');
 }
 
-return { WCLS:WCLS, WNAME:WNAME, HIGH_A:HIGH_A, CLEAR_HIGH:CLEAR_HIGH, trPts:trPts, padRad:padRad, traceWidths:traceWidths, traceNets:traceNets, netCurrents:netCurrents, MMARK:MMARK, TOL:TOL, filmCode:filmCode, filmFromCode:filmFromCode, SHAPE:SHAPE, shapeOf:shapeOf, ordOf:ordOf, slotPin:slotPin, UMARK:UMARK, zMark:zMark, fmtL:fmtL, lBands:lBands, isNC:isNC, jBox:jBox, dipFrame:dipFrame,
+return { refTokens:refTokens, refsInText:refsInText, solvedGame:solvedGame, REF_RE:REF_RE, WCLS:WCLS, WNAME:WNAME, HIGH_A:HIGH_A, CLEAR_HIGH:CLEAR_HIGH, trPts:trPts, padRad:padRad, traceWidths:traceWidths, traceNets:traceNets, netCurrents:netCurrents, MMARK:MMARK, TOL:TOL, filmCode:filmCode, filmFromCode:filmFromCode, SHAPE:SHAPE, shapeOf:shapeOf, ordOf:ordOf, slotPin:slotPin, UMARK:UMARK, zMark:zMark, fmtL:fmtL, lBands:lBands, isNC:isNC, jBox:jBox, dipFrame:dipFrame,
   ORDER_IDS:ORDER_IDS, orderList:orderList, stageNo:stageNo, siById:siById, VT:VT,
   SITE_URL:SITE_URL, PENALTY_S:PENALTY_S, E12:E12, BAND:BAND, GOLD:GOLD, SILVER:SILVER, LEDC:LEDC, QMARK:QMARK, DMARK:DMARK,
   PIN_ORDER:PIN_ORDER, POLAR:POLAR, KIND_NAME:KIND_NAME, STAGES:STAGES, BODY:BODY, TRACE_W:TRACE_W, CLEAR:CLEAR, REASON:REASON,
@@ -1637,12 +1679,14 @@ function fpBox(st, ref){
 var cPcb=$('#cPcb'), cSch=$('#cSch'), pcbT=null;
 function fitCanvas(c){ var r=c.getBoundingClientRect(), d=Math.min(window.devicePixelRatio||1, 2);
   var w=Math.max(1,Math.round(r.width*d)), h=Math.max(1,Math.round(r.height*d)); if (c.width!==w||c.height!==h){ c.width=w; c.height=h; } return {w:r.width,h:r.height,d:d}; }
-function drawPcb(){
-  var g=S.g; if (!g) return; var st=g.st, f=fitCanvas(cPcb), ctx=cPcb.getContext('2d');
+// cv：描くキャンバス（既定はプレイ画面）、g：状態（既定はいまのゲーム）、opt.stat：選択・揺れ・ポップを描かない、opt.hl：強調する部品番号の集合
+function drawPcb(cv, g, opt){
+  cv=cv||cPcb; g=g||S.g; opt=opt||{}; if (!g) return; var live=(cv===cPcb && !opt.stat), hl=opt.hl||{};
+  var st=g.st, f=fitCanvas(cv), ctx=cv.getContext('2d');
   ctx.setTransform(f.d,0,0,f.d,0,0); ctx.clearRect(0,0,f.w,f.h);
-  var padT=16, W=st.pcb.w, H=st.pcb.h, u=Math.min((f.w-10)/W, (f.h-padT-6)/H), ox=(f.w-W*u)/2, oy=padT+(f.h-padT-6-H*u)/2;
-  var sh = S.shake>0 ? Math.sin(S.shake*1.3)*S.shake*0.25 : 0; ox+=sh;
-  var X=function(x,y){ return [ox+x*u, oy+y*u]; }; pcbT={ox:ox,oy:oy,u:u};
+  var padT=live?16:6, W=st.pcb.w, H=st.pcb.h, u=Math.min((f.w-10)/W, (f.h-padT-6)/H), ox=(f.w-W*u)/2, oy=padT+(f.h-padT-6-H*u)/2;
+  var sh = live && S.shake>0 ? Math.sin(S.shake*1.3)*S.shake*0.25 : 0; ox+=sh;
+  var X=function(x,y){ return [ox+x*u, oy+y*u]; }; if (live) pcbT={ox:ox,oy:oy,u:u};
   // 基板
   rr(ctx,ox,oy,W*u,H*u,0.5*u); ctx.fillStyle=COL.mask; ctx.fill(); ctx.strokeStyle=COL.maskEdge; ctx.lineWidth=2; ctx.stroke();
   // 取り付け穴
@@ -1668,7 +1712,7 @@ function drawPcb(){
     pts.forEach(function(q,i){ ctx.fillText(tx[i], q[0]+tside*0.62*u, q[1]); }); }
   (st.pcb.title ? (typeof st.pcb.title[0]==='number' ? [st.pcb.title] : st.pcb.title) : []).forEach(function(T){ var tt=X(T[0], T[1]); ctx.fillStyle=COL.silk; ctx.font='700 '+(0.55*u)+'px '+sansF(); ctx.textAlign=T[3]==='r'?'right':'left'; ctx.textBaseline='middle'; ctx.fillText(T[2], tt[0], tt[1]); });
   // 候補のハイライトと影（選んでいる部品）
-  var t = S.sel!=null ? J.trayItem(g,S.sel) : null;
+  var t = live && S.sel!=null ? J.trayItem(g,S.sel) : null;
   if (t){ for (ref in st.parts){ var fp=st.parts[ref]; if (fp.pre || g.placed[ref]!==undefined || J.shapeOf(fp.kind)!==J.shapeOf(t.spec.kind)) continue;
       var bx=fpBox(st,ref), p0=X(bx[0],bx[1]), p1=X(bx[2],bx[3]);
       ctx.save(); ctx.setLineDash([4,3]); ctx.strokeStyle='rgba(255,196,90,.9)'; ctx.lineWidth=1.5; rr(ctx,p0[0],p0[1],p1[0]-p0[0],p1[1]-p0[1],5); ctx.stroke(); ctx.restore();
@@ -1676,9 +1720,13 @@ function drawPcb(){
   // 載った部品
   for (ref in g.placed){ var it=J.trayItem(g,g.placed[ref]), pp2=J.pinPos(st,ref,st.parts[ref].kind,it.o), scr2={};
     for (var pn in pp2) scr2[pn]=X(pp2[pn][0],pp2[pn][1]);
-    var popK = S.pop && S.pop.ref===ref ? S.pop.k : 0;
+    var popK = live && S.pop && S.pop.ref===ref ? S.pop.k : 0;
     if (popK>0){ var bb=fpBox(st,ref), c=X((bb[0]+bb[2])/2,(bb[1]+bb[3])/2), sc=1+0.35*popK; ctx.save(); ctx.translate(c[0],c[1]); ctx.scale(sc,sc); ctx.translate(-c[0],-c[1]); drawPartTop(ctx,it.spec,scr2,u,1); ctx.restore(); }
     else drawPartTop(ctx, it.spec, scr2, u, 1); }
+  // 強調（解説で文中の部品番号を選んだとき）
+  for (ref in hl){ if (!st.pcb.fp[ref]) continue; var hb=fpBox(st,ref), h0=X(hb[0]-0.25,hb[1]-0.25), h1=X(hb[2]+0.25,hb[3]+0.25);
+    ctx.save(); ctx.strokeStyle='#ffb43c'; ctx.lineWidth=Math.max(3,0.18*u); ctx.shadowColor='rgba(255,180,60,.9)'; ctx.shadowBlur=8;
+    rr(ctx,h0[0],h0[1],h1[0]-h0[0],h1[1]-h0[1],0.4*u); ctx.stroke(); ctx.restore(); }
 }
 function pcbHit(cx, cy){
   var g=S.g; if (!g || !pcbT) return null; var st=g.st, x=(cx-pcbT.ox)/pcbT.u, y=(cy-pcbT.oy)/pcbT.u, best=null, bd=1e9;
@@ -1688,10 +1736,11 @@ function pcbHit(cx, cy){
 }
 
 // ================= 回路図キャンバス =================
-function drawSch(){
-  var g=S.g; if (!g) return; var st=g.st, f=fitCanvas(cSch), ctx=cSch.getContext('2d');
+function drawSch(cv, g, opt){
+  cv=cv||cSch; g=g||S.g; opt=opt||{}; if (!g) return; var hl=opt.hl||{}, anyHl=Object.keys(hl).length>0;
+  var st=g.st, f=fitCanvas(cv), ctx=cv.getContext('2d');
   ctx.setTransform(f.d,0,0,f.d,0,0); ctx.clearRect(0,0,f.w,f.h);
-  var top=14, W=st.sch.w, H=st.sch.h, u=Math.min((f.w-12)/W,(f.h-top-6)/H), ox=(f.w-W*u)/2, oy=top+(f.h-top-6-H*u)/2;
+  var top=(cv===cSch)?14:4, W=st.sch.w, H=st.sch.h, u=Math.min((f.w-12)/W,(f.h-top-6)/H), ox=(f.w-W*u)/2, oy=top+(f.h-top-6-H*u)/2;
   var X=function(p){ return [ox+p[0]*u, oy+p[1]*u]; };
   var INK='#2a2722', DONE='#2f7d5a', lw=Math.max(1.2,0.085*u);
   ctx.lineCap='round'; ctx.lineJoin='round';
@@ -1699,14 +1748,22 @@ function drawSch(){
   ctx.strokeStyle=INK; ctx.lineWidth=lw;
   st.sch.wr.forEach(function(pl){ ctx.beginPath(); pl.forEach(function(p,i){ var q=X(p); if (i) ctx.lineTo(q[0],q[1]); else ctx.moveTo(q[0],q[1]); }); ctx.stroke(); });
   J.schDots(st).forEach(function(p){ var q=X(p); ctx.beginPath(); ctx.arc(q[0],q[1],Math.max(2.4,0.17*u),0,2*Math.PI); ctx.fillStyle=INK; ctx.fill(); });
+  // 強調する記号の後ろに淡い面
+  var HL='#c9761f';
+  for (var hr in hl){ if (!st.sch.sym[hr]) continue; var bp=J.schPins(st,hr), xs=[], ys=[], sy=st.sch.sym[hr];
+    for (var kq in bp){ xs.push(bp[kq][0]); ys.push(bp[kq][1]); } if (sy.c){ xs.push(sy.c[0]-1.2, sy.c[0]+1.2); ys.push(sy.c[1]-1.2, sy.c[1]+1.2); }
+    if (sy.box){ xs.push(sy.box[0],sy.box[2]); ys.push(sy.box[1],sy.box[3]); } if (sy.tri){ sy.tri.forEach(function(q){ xs.push(q[0]); ys.push(q[1]); }); }
+    var a0=X([Math.min.apply(null,xs)-0.55, Math.min.apply(null,ys)-0.55]), a1=X([Math.max.apply(null,xs)+0.55, Math.max.apply(null,ys)+0.55]);
+    ctx.save(); ctx.fillStyle='rgba(255,196,90,.32)'; rr(ctx,a0[0],a0[1],a1[0]-a0[0],a1[1]-a0[1],0.4*u); ctx.fill(); ctx.restore(); }
   // 記号
-  for (var ref in st.sch.sym){ var placed = g.placed[ref]!==undefined; drawSym(ctx, st, ref, X, u, placed ? DONE : INK, lw*(placed?1.25:1)); }
+  for (var ref in st.sch.sym){ var placed = g.placed[ref]!==undefined, on=!!hl[ref];
+    drawSym(ctx, st, ref, X, u, on ? HL : (anyHl ? '#8f897e' : (placed && cv===cSch ? DONE : INK)), lw*(on?1.9:(placed&&cv===cSch?1.25:1))); }
   // ラベル
-  for (ref in st.sch.lab){ var lb=st.sch.lab[ref], q=X(lb), p=st.parts[ref], placed2=g.placed[ref]!==undefined;
+  for (ref in st.sch.lab){ var lb=st.sch.lab[ref], q=X(lb), p=st.parts[ref], live2=(cv===cSch), placed2=live2 && g.placed[ref]!==undefined, on2=!!hl[ref];
     ctx.textAlign= lb[2]==='r' ? 'right' : lb[2]==='c' ? 'center' : 'left'; ctx.textBaseline='alphabetic';
-    var fs=Math.max(9,0.62*u); ctx.font='700 '+fs+'px '+monoF(); ctx.fillStyle= placed2 ? DONE : '#3c7876';
+    var fs=Math.max(9,0.62*u); ctx.font='700 '+fs+'px '+monoF(); ctx.fillStyle= on2 ? HL : placed2 ? DONE : '#3c7876';
     ctx.fillText(ref + (placed2?' ✓':''), q[0], q[1]);
-    var v = p.kind==='J' ? '' : J.schValue(p); if (v){ ctx.font='500 '+Math.max(9,0.58*u)+'px '+monoF(); ctx.fillStyle= placed2 ? DONE : '#a8452f'; ctx.fillText(v, q[0], q[1]+fs*1.05); } }
+    var v = p.kind==='J' ? '' : J.schValue(p); if (v){ ctx.font='500 '+Math.max(9,0.58*u)+'px '+monoF(); ctx.fillStyle= on2 ? HL : placed2 ? DONE : '#a8452f'; ctx.fillText(v, q[0], q[1]+fs*1.05); } }
   (st.sch.ports||[]).forEach(function(q){ drawPort(ctx, X, u, q, INK, lw); });
   (st.sch.txt||[]).forEach(function(t){ var q=X([t[0],t[1]]); ctx.font='700 '+Math.max(9,0.6*u)+'px '+monoF(); ctx.fillStyle=INK; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(t[2], q[0], q[1]); });
 }
@@ -1963,22 +2020,62 @@ function finish(){
   if (nb && S.demoMs==null){ S.save.best[key]=t; persist(); } else if (nb) S.save.best[key]=t;
   setTimeout(function(){ showClear(t, prev, nb); }, S.demoMs!=null ? 0 : 650);
 }
+// ---- 図（回路図｜基板）と知恵：クリア画面と解説で共通 ----
+var FIG={ g:null, view:'sch', hl:{} };
+function drawFig(){ if (!FIG.g) return; var cv=$('#cFig'); $('#fig').classList.toggle('pcb', FIG.view==='pcb');
+  if (FIG.view==='pcb') drawPcb(cv, FIG.g, {stat:true, hl:FIG.hl}); else drawSch(cv, FIG.g, {hl:FIG.hl}); }
+function wisHTML(si){
+  return J.wisdom(si).lines.map(function(l,pi){
+    var html=l.split(/(<[^>]*>)/).map(function(seg){ if (seg.charAt(0)==='<') return seg;
+      return seg.replace(J.REF_RE, function(m){ return J.STAGES[si].parts[m] ? '<span class="ref" data-ref="'+m+'">'+m+'</span>' : m; }); }).join('');
+    return '<p data-p="'+pi+'">'+html+'</p>'; }).join('');
+}
+function setHl(refs, pEl, refEl){ FIG.hl={}; refs.forEach(function(r){ FIG.hl[r]=1; });
+  var ps=document.querySelectorAll('#clWis p'), rs=document.querySelectorAll('#clWis .ref'), i;
+  for (i=0;i<ps.length;i++) ps[i].classList.toggle('on', ps[i]===pEl);
+  for (i=0;i<rs.length;i++) rs[i].classList.toggle('on', !!FIG.hl[rs[i].dataset.ref] && (!refEl || rs[i]===refEl || rs[i].dataset.ref===refEl.dataset.ref));
+  drawFig(); }
+$('#clWis').addEventListener('click', function(e){
+  var refEl=e.target.closest ? e.target.closest('.ref') : null, pEl=e.target.closest ? e.target.closest('p') : null; if (!pEl) return;
+  if (refEl){ setHl([refEl.dataset.ref], pEl, refEl); return; }
+  if (pEl.classList.contains('on')){ setHl([], null, null); return; }
+  setHl(J.refsInText(FIG.si, pEl.innerHTML), pEl, null); });
+(function(){ var bs=document.querySelectorAll('.figtabs button'); for (var i=0;i<bs.length;i++) bs[i].addEventListener('click', function(){
+  FIG.view=this.dataset.v; for (var j=0;j<bs.length;j++) bs[j].classList.toggle('on', bs[j]===this); drawFig(); }); })();
+$('#cFig').addEventListener('click', function(){ $('#fig').classList.toggle('big'); drawFig(); });
+function fillExplain(si, tray){
+  FIG.si=si; FIG.g=J.solvedGame(si); FIG.view='sch'; FIG.hl={};
+  var bs=document.querySelectorAll('.figtabs button'); for (var i=0;i<bs.length;i++) bs[i].classList.toggle('on', bs[i].dataset.v==='sch');
+  $('#fig').classList.remove('big');
+  $('#clWis').innerHTML=wisHTML(si);
+  // 表示の読み方：プレイ後はトレイに出たもの、解説では本物の部品＋ハードの外れ
+  var seen={}, rows=[], KO={R:0,C:1,CF:2,CP:3,L:4,T:5,LED:6,Q:7,M:8,D:9,Z:10,U:11,JP:12};
+  tray.slice().sort(function(a,b){ return (a.decoy-b.decoy) || (KO[a.spec.kind]-KO[b.spec.kind]) || ((a.spec.v||0)-(b.spec.v||0)); }).forEach(function(it){ var k=J.valKey(it.spec); if (seen[k]) return; seen[k]=1;
+    rows.push('<div>'+J.readingOf(it.spec)+(it.decoy?'<span class="x">外れ</span>':'')+'</div>'); });
+  $('#clRd').innerHTML=rows.join('');
+}
+function showExplain(si){
+  var st=J.STAGES[si], tray=[];
+  for (var r in st.parts) if (!st.parts[r].pre) tray.push({spec:st.parts[r], decoy:false});
+  st.decoys.forEach(function(d){ tray.push({spec:d, decoy:true}); });
+  S.exSi=si; $('#ovClear').classList.add('explain');
+  $('#clStage').textContent=J.stageNo(si)+'面「'+st.name+'」解説（遊ばずに読む。記録には触らない）';
+  fillExplain(si, tray);
+  $('#ovStart').classList.add('hidden'); $('#ovClear').classList.remove('hidden'); $('#ovClear').scrollTop=0; drawFig();
+}
 function showClear(t, prev, nb){
   var g=S.g, st=g.st, raw=t - g.pen*J.PENALTY_S*10;
+  $('#ovClear').classList.remove('explain');
   $('#clStage').textContent=J.stageNo(g.si)+'面「'+st.name+'」'+(g.mode==='hard'?'ハード':'イージー')+' 実装完了';
   $('#clTime').innerHTML=J.fmtT(t)+'<small>秒</small>';
   var by={}; g.miss.forEach(function(m){ by[m.why]=(by[m.why]||0)+1; });
   var parts=Object.keys(by).map(function(k){ return J.REASON[k]+'×'+by[k]; }).join('、');
   $('#clBreak').innerHTML='手の時間 <b>'+J.fmtT(raw)+'</b> 秒 ＋ 罰 <b>'+g.pen+'×'+J.PENALTY_S+'</b> 秒'+(g.pen?'（'+parts+'）':'')+'　ミス <b>'+g.miss.length+'</b>';
   $('#clBest').innerHTML='自己ベスト <b>'+J.fmtT(Math.min(t, prev||t))+'</b> 秒'+(nb?'<span class="newbest">更新</span>':'');
-  $('#clWis').innerHTML=J.wisdom(g.si).lines.map(function(l){ return '<p>'+l+'</p>'; }).join('');
-  // 表示の読み方（ハード：トレイに出たもの全部。イージー：主な部品）
-  var seen={}, rows=[], KO={R:0,C:1,CF:2,CP:3,L:4,T:5,LED:6,Q:7,M:8,D:9,Z:10,U:11,JP:12};
-  g.tray.slice().sort(function(a,b){ return (a.decoy-b.decoy) || (KO[a.spec.kind]-KO[b.spec.kind]) || ((a.spec.v||0)-(b.spec.v||0)); }).forEach(function(it){ var k=J.valKey(it.spec); if (seen[k]) return; seen[k]=1;
-    rows.push('<div>'+J.readingOf(it.spec)+(it.decoy?'<span class="x">外れ</span>':'')+'</div>'); });
-  $('#clRd').innerHTML=rows.join('');
-  var ol=J.orderList(); $('#btnNext').classList.toggle('hidden', ol.indexOf(g.si)>=ol.length-1);
-  $('#ovClear').classList.remove('hidden'); $('#ovClear').scrollTop=0;
+  fillExplain(g.si, g.tray);
+  var ol=J.orderList(), last=ol.indexOf(g.si)>=ol.length-1, nx=document.querySelectorAll('[data-act="next"]');
+  for (var i=0;i<nx.length;i++) nx[i].classList.toggle('hidden', last);
+  $('#ovClear').classList.remove('hidden'); $('#ovClear').scrollTop=0; drawFig();
 }
 function persist(){ lsSet(LS_KEY, JSON.stringify({best:S.save.best, mode:S.mode})); }
 function showStart(){
@@ -1988,15 +2085,19 @@ function showStart(){
   J.orderList().forEach(function(si){ var st=J.STAGES[si]; var n=Object.keys(st.parts).filter(function(r){ return !st.parts[r].pre; }).length, b=S.save.best[J.bestKey(si,S.mode)];
     var el=document.createElement('button'); el.className='stg';
     el.innerHTML='<span class="no">'+J.stageNo(si)+'</span><span class="nm">'+st.name+'<small>'+n+'点'+(S.mode==='hard'?'＋外れ'+st.decoys.length:'')+'</small></span><span class="bt">'+(b?'ベスト<br>'+J.fmtT(b)+' 秒':'—')+'</span>';
+    var ex=document.createElement('span'); ex.className='exb'; ex.textContent='解説'; ex.setAttribute('role','button');
+    ex.addEventListener('click', function(e){ e.stopPropagation(); showExplain(si); }); el.appendChild(ex);
     el.addEventListener('click', function(){ startStage(si, S.mode); }); box.appendChild(el); });
 }
 (function(){ var segs=document.querySelectorAll('#modeSeg button'); for (var i=0;i<segs.length;i++) segs[i].addEventListener('click', function(){ S.mode=this.dataset.m; S.save.mode=S.mode; persist(); showStart(); }); })();
 $('#btnHome').addEventListener('click', function(){ clockPause(); S.done=true; showStart(); });
-$('#btnAgain').addEventListener('click', function(){ startStage(S.g.si, S.g.mode); });
-$('#btnNext').addEventListener('click', function(){ var ol=J.orderList(), k=ol.indexOf(S.g.si); startStage(ol[Math.min(k+1, ol.length-1)], S.g.mode); });
-$('#btnSel').addEventListener('click', function(){ showStart(); });
+$('#ovClear').addEventListener('click', function(e){ var b=e.target.closest ? e.target.closest('[data-act]') : null; if (!b) return; var a=b.dataset.act;
+  if (a==='again') startStage(S.g.si, S.g.mode);
+  else if (a==='next'){ var ol=J.orderList(), k=ol.indexOf(S.g.si); startStage(ol[Math.min(k+1, ol.length-1)], S.g.mode); }
+  else if (a==='sel') showStart();
+  else if (a==='play') startStage(S.exSi, S.mode); });
 $('#btnShare').addEventListener('click', function(){ var g=S.g; window.open('https://twitter.com/intent/tweet?text='+encodeURIComponent(J.shareText(g.si,g.mode,J.totalTenths(S.demoMs!=null?S.demoMs:S.acc,g.pen),g.miss.length)),'_blank','noopener'); });
-window.addEventListener('resize', function(){ drawSch(); drawPcb(); });
+window.addEventListener('resize', function(){ drawSch(); drawPcb(); if (!$('#ovClear').classList.contains('hidden')) drawFig(); });
 
 // ---- デモ（スクショ用に状態を作る）----
 //   ?demo=start                 開始画面
@@ -2034,7 +2135,16 @@ function autoUI(){
   document.documentElement.setAttribute('data-auto', JSON.stringify({placed:Object.keys(g.placed).length, of:refs.length, pen:g.pen, done:S.done,
     clockRunning:S.running, tenths:tenths(), clearShown:!$('#ovClear').classList.contains('hidden'), log:log}));
 }
+//   ?demo=explain&s=ID[&p=N|&hl=R2]   面えらびの「解説」から開いた画面（&p=段落 N を強調、&hl=部品番号を強調、&v=pcb で基板）
+function demoHl(){ var p=qp('p'), h=qp('hl'), v=qp('v');
+  if (v==='pcb'){ FIG.view='pcb'; var bs=document.querySelectorAll('.figtabs button'); for (var i=0;i<bs.length;i++) bs[i].classList.toggle('on', bs[i].dataset.v==='pcb'); }
+  if (p!=null){ var pe=document.querySelector('#clWis p[data-p="'+p+'"]'); if (pe) setHl(J.refsInText(FIG.si, pe.innerHTML), pe, null); }
+  else if (h){ var re=document.querySelector('#clWis .ref[data-ref="'+h+'"]'); setHl([h], re ? re.closest('p') : null, re); }
+  else drawFig(); }
 function runDemo(dm){
+  if (dm==='exclick'){ var before=lsGet(LS_KEY); showStart(); document.querySelectorAll('.stg .exb')[10].click(); var r=document.querySelector('#clWis .ref'); r.click(); $('#cFig').click();
+    document.documentElement.setAttribute('data-ex', JSON.stringify({explain:$('#ovClear').classList.contains('explain'), shown:!$('#ovClear').classList.contains('hidden'), hl:Object.keys(FIG.hl), refOn:document.querySelectorAll('#clWis .ref.on').length, big:$('#fig').classList.contains('big'), stage:$('#clStage').textContent, saveUnchanged: lsGet(LS_KEY)===before, gameStarted: !!S.started })); return; }
+  if (dm==='explain'){ showExplain(Math.max(0,J.siById(parseInt(qp('s')||'1',10)||1))); demoHl(); if (qp('scroll')) $('#ovClear').scrollTop=+qp('scroll'); return; }
   if (dm==='auto'){ var si0=Math.max(0,J.siById(parseInt(qp('s')||'1',10)||1)); startStage(si0, qp('m')||'easy', J.rngOf(11));
     setTimeout(function(){ try{ autoUI(); }catch(e){ document.documentElement.setAttribute('data-auto','ERR '+e.message); } setTimeout(function(){ document.documentElement.setAttribute('data-clear', $('#ovClear').classList.contains('hidden')?'hidden':'shown'); }, 1200); }, 300); return; }
   var si=Math.max(0,J.siById(parseInt(qp('s')||'1',10)||1)), m=qp('m')||(dm==='hard'?'hard':'easy'), rng=J.rngOf(7);
@@ -2058,7 +2168,7 @@ function runDemo(dm){
     if (pol){ var tt=g.tray.filter(function(x){ return !x.decoy && J.valKey(x.spec)===J.valKey(g.st.parts[pol]); })[0]; J.tryPlace(g, tt.id, pol, 1-J.correctOrient(g.st,pol)); }
     var dec=g.tray.filter(function(x){ return x.decoy; })[0]; if (dec){ var tr=refs.filter(function(r){ return g.st.parts[r].kind===dec.spec.kind; })[0]; if (tr) J.tryPlace(g, dec.id, tr, 0); }
     else { var r2=refs.filter(function(r){ return g.st.parts[r].kind==='R'; }); if (r2.length>1){ var x=g.tray.filter(function(t){ return J.valKey(t.spec)===J.valKey(g.st.parts[r2[0]]); })[0], y=r2.filter(function(r){ return J.valKey(g.st.parts[r])!==J.valKey(x.spec); })[0]; if (y) J.tryPlace(g, x.id, y, 0); } }
-    autoPlace(g, 99); S.demoMs=38400; drawSch(); drawPcb(); finish(); }
+    autoPlace(g, 99); S.demoMs=38400; drawSch(); drawPcb(); finish(); setTimeout(function(){ demoHl(); if (qp('scroll')) $('#ovClear').scrollTop=+qp('scroll'); }, 30); }
   refreshTray(); drawSch(); drawPcb(); updClock();
 }
 
