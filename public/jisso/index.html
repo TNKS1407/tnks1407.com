@@ -101,6 +101,15 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:ma
 .wishint{font-size:11px;color:var(--faint);margin:0 0 4px}
 #ovClear.explain .rec{display:none}
 #ovClear:not(.explain) .ex{display:none}
+.figtabs .simb{padding:4px 10px;border-radius:7px;background:var(--amber);color:#fff;font-size:12.5px;font-weight:700;margin-left:6px}
+.figtabs .simb.off{background:var(--border);color:var(--muted);font-weight:400}
+#simBox{border-top:1px solid var(--border);padding:4px 6px 6px;font-size:11.5px;color:var(--muted);line-height:1.5}
+#cScope{display:block;width:100%;height:120px;background:#1d2420;border-radius:6px;margin-top:4px}
+.cmp{font-size:12.5px;line-height:1.6;background:#eef5f0;border-radius:8px;padding:6px 9px;margin:0 0 8px}
+.cmp b{font-family:var(--mono)}
+.cmp .ok{color:var(--teal);font-weight:700}
+.cmp .ng{color:var(--red);font-weight:700}
+.cmp small{display:block;color:var(--muted);font-size:11px}
 .stg .exb{font-size:11.5px;padding:5px 9px;border-radius:8px;background:#fff;border:1px solid var(--border);color:var(--teal);white-space:nowrap}
 body.embed #btnHome{display:none}
 </style>
@@ -158,8 +167,9 @@ body.embed #btnHome{display:none}
     <button class="pri" data-act="play">この面で遊ぶ</button>
     <button data-act="sel">面えらび</button>
   </div>
-  <div class="fig" id="fig"><div class="figtabs"><button data-v="sch" class="on">回路図</button><button data-v="pcb">基板</button><span class="hint">図をタップで拡大</span></div><canvas id="cFig"></canvas></div>
-  <div class="sec"><h3>この回路の知恵</h3><div class="wishint">文の中の部品番号（または段落）をタップすると、図の上で光る</div><div class="wis" id="clWis"></div></div>
+  <div class="fig" id="fig"><div class="figtabs"><button data-v="sch" class="on">回路図</button><button data-v="pcb">基板</button><button class="simb" id="btnSim">▶ 動かす</button><span class="hint">図をタップで拡大</span></div><canvas id="cFig"></canvas>
+    <div id="simBox" class="hidden"><div id="simMsg"></div><canvas id="cScope"></canvas><div id="simLegend"></div></div></div>
+  <div class="sec"><h3>この回路の知恵</h3><div class="wishint">文の中の部品番号（または段落）をタップすると、図の上で光る</div><div class="cmp hidden" id="simCmp"></div><div class="wis" id="clWis"></div></div>
   <div class="sec" id="clRdSec"><h3>表示の読み方（答え合わせ）</h3><div class="rd" id="clRd"></div></div>
   <div class="btns rec">
     <button class="pri" data-act="next">次の面へ</button>
@@ -1030,6 +1040,18 @@ var NET_CLASS = {
   4:{VCC:'rail', GND:'rail'}, 5:{VP:'rail', VN:'rail', GND:'rail'}, 6:{VCC:'rail', GND:'rail'}, 7:{VIN:'rail', GND:'rail', OUT:'rail'},
   8:{AC:'rail', G:'rail', X:'rail', OUT:'rail'}, 9:{VCC:'rail', GND:'rail'}, 10:{VP:'rail', VN:'rail', GND:'rail'}, 11:{VCC:'rail', GND:'rail'} };
 STAGES.forEach(function(st){ if (!st.netClass) st.netClass = NET_CLASS[st.id] || {}; });
+// 回路の「動かし方」（シミュレータ用）：J の代わりに置く電源・入力、基準のネット、初期条件の種、刻み、見るべき波形、再生の速さ。
+// ここに無い面は「まだ動かせていない」と出す（定数は面のデータのまま。ここで回路を書き直さない）
+var RUN = {
+  1:{ ref:'GND', src:[{net:'VCC', dc:5, label:'+5V'}], method:'be', dt:5e-4, tEnd:4, seed:{C2:3.0},
+      seedNote:'起動の種：C2 に最初だけ 3 V 足して、Q1 が切れた半周期から始めた（左右が完全に対称だと、解いても動き出さない）',
+      scope:[{p:'Q1C', name:'Q1 コレクタ'},{p:'Q2C', name:'Q2 コレクタ'},{p:'Q1B', name:'Q1 ベース'}], view:[1.5,4], speed:1 },
+  9:{ ref:'GND', src:[{net:'VCC', dc:5, label:'+5V'}], method:'be', dt:5e-4, tEnd:4,
+      scope:[{p:'TH', name:'C1（2・6番）'},{p:'OUT', name:'出力（3番）'}], view:[1.5,4], speed:1 },
+  3:{ ref:'DCN', src:[{a:'AC1', b:'AC2', sine:{vrms:9, f:50}, label:'AC 9V 50Hz'}], method:'be', dt:2e-5, tEnd:0.3,
+      scope:[{p:'AC1-AC2', name:'AC 入力'},{p:'DCP', name:'出力（C1）'}], view:[0.2,0.3], speed:1/20 }
+};
+STAGES.forEach(function(st){ if (RUN[st.id]) st.run = RUN[st.id]; });
 
 // ---- 幾何 ----
 function dPtSeg(px,py,ax,ay,bx,by){
@@ -1463,6 +1485,306 @@ return { refTokens:refTokens, refsInText:refsInText, solvedGame:solvedGame, REF_
 })();
 </script>
 
+<script id="sim">
+// ===== sim：小さな回路シミュレータ（節点解析＋時間刻み＋ニュートン法）。DOM に触らない（test_sim.js が Node で読む） =====
+// 面のネットリスト（nets）と部品表から回路を機械的に組み立て、面の「動かし方」（st.run）で電源・入力・初期条件だけを足す。
+var SIM = (function(J){
+'use strict';
+var VT = 0.02585;
+
+// ---- 素子のモデル（係数はここだけ。どれも「それらしい代表値」で、型番のデータシートを写したものではない） ----
+// ダイオード：i = Is(e^{v/(n·VT)} − 1) − Ibv·e^{−(v+BV)/(nbv·VT)} ＋ 直列抵抗 Rs
+var DMODEL = {
+  '1N4007': {is:1e-8,   n:1.9,  rs:0.04},          // 10 mA で 0.68 V、1 A で 0.90 V
+  'UF4007': {is:1e-8,   n:1.9,  rs:0.05},
+  '1N4148': {is:2.5e-9, n:1.75, rs:0.6},           // 10 mA で 0.69 V
+  body:     {is:1e-9,   n:1.5,  rs:0.01}           // MOSFET のボディダイオード
+};
+function ledModel(color){ return {is:1.6e-19, n:2.0, rs:5}; }   // 10 mA で ≈ 2.0 V（赤・緑とも同じ代表値と置く）
+function zenerModel(vz){ return {is:2.5e-9, n:1.75, rs:1, bv:vz, ibv:1e-3, nbv:1.0}; }   // 降伏：−vz で 1 mA
+var NPN = {is:1.15e-14, bf:200, br:2, cbe:50e-12, cbc:3e-12};  // 1 mA で V_BE ≈ 0.65 V、hFE は面の仮定値 200。接合容量は小信号用の代表値と置く（切り替えに有限の時間を与える）
+var NMOS_IRFZ44N = {vth:3.0, k:8.2, lam:0.01};                  // 2乗則。K は V_GS=10 V で R_on ≈ 17 mΩ になる値
+var OPAMP = {a:2e5, ro:50, head:1.5};                          // 大きな利得の電圧制御電源＋電源から 1.5 V 手前で飽和
+var T555 = {ro:10, voh:1.7, vol:0.1, ron:10};                  // 出力は V_CC−1.7 V／0.1 V、放電スイッチ 10 Ω
+
+// ---- 線形代数：部分ピボット付きガウス消去 ----
+function solve(A, b){
+  var n=b.length, i, j, k;
+  // 行のつり合わせ：各行を最大の係数で割る（大きなコンダクタンスと小さなリークが同居しても桁落ちしにくく）
+  for (i=0;i<n;i++){ var mx=0; for (j=0;j<n;j++){ var aa=Math.abs(A[i][j]); if (aa>mx) mx=aa; } if (mx>0){ for (j=0;j<n;j++) A[i][j]/=mx; b[i]/=mx; } }
+  for (k=0;k<n;k++){
+    var p=k, m=Math.abs(A[k][k]); for (i=k+1;i<n;i++){ var a=Math.abs(A[i][k]); if (a>m){ m=a; p=i; } }
+    if (m<1e-30) return null;
+    if (p!==k){ var t=A[k]; A[k]=A[p]; A[p]=t; var tb=b[k]; b[k]=b[p]; b[p]=tb; }
+    var akk=A[k][k];
+    for (i=k+1;i<n;i++){ var f=A[i][k]/akk; if (f===0) continue; var Ai=A[i], Ak=A[k]; for (j=k;j<n;j++) Ai[j]-=f*Ak[j]; b[i]-=f*b[k]; }
+  }
+  var x=new Array(n);
+  for (i=n-1;i>=0;i--){ var s=b[i]; for (j=i+1;j<n;j++) s-=A[i][j]*x[j]; x[i]=s/A[i][i]; }
+  return x;
+}
+// SPICE の pnjlim：接合電圧の1回あたりの変化を対数で抑える
+function pnjlim(vnew, vold, nvt){
+  var vcrit = nvt*Math.log(nvt/(Math.SQRT2*1e-14));
+  if (vnew>vcrit && Math.abs(vnew-vold)>2*nvt){
+    if (vold>0){ var arg=1+(vnew-vold)/nvt; vnew = arg>0 ? vold+nvt*Math.log(arg) : vcrit; }
+    else vnew = nvt*Math.log(vnew/nvt);
+  }
+  return vnew;
+}
+function srcVal(s, t){
+  if (s.sine){ var amp = s.sine.amp!=null ? s.sine.amp : s.sine.vrms*Math.SQRT2; return (s.sine.off||0) + amp*Math.sin(2*Math.PI*s.sine.f*t + (s.sine.ph||0)); }
+  if (s.ramp) return s.ramp[0] + (s.ramp[1]-s.ramp[0])*Math.min(1, Math.max(0, (t-(s.ramp[2]||0))/(s.ramp[3]-(s.ramp[2]||0))));
+  if (s.tri){ var ph=((t/s.tri.T)%1+1)%1, u= ph<0.5 ? ph*2 : 2-ph*2; return s.tri.lo + (s.tri.hi-s.tri.lo)*u; }
+  return s.dc;
+}
+
+// ---- 面 → 回路 ----
+function build(si){
+  var st=J.STAGES[si], run=st.run; if (!run) return null;
+  var pn=J.pinNet(st), nodes={}, nn=0, els=[], nb=0;
+  var node=function(name){ if (name===run.ref) return -1; if (nodes[name]===undefined) nodes[name]=nn++; return nodes[name]; };
+  var at=function(ref,pin){ return node(pn[ref+'.'+pin]); };
+  var add=function(e){ els.push(e); return e; };
+  var diode=function(ref, a, k, m){ var mid = m.rs>0 ? node('#'+ref) : k;
+    if (m.rs>0) add({t:'R', ref:ref+'.rs', a:mid, b:k, g:1/m.rs, hide:true});
+    return add({t:'D', ref:ref, a:a, b:mid, m:m}); };
+  for (var ref in st.parts){ var p=st.parts[ref], k=p.kind;
+    if (p.pre || k==='JP') continue;
+    if (k==='R') add({t:'R', ref:ref, a:at(ref,'1'), b:at(ref,'2'), g:1/p.v});
+    else if (k==='C' || k==='CF') add({t:'C', ref:ref, a:at(ref,'1'), b:at(ref,'2'), c:p.v});
+    else if (k==='CP') add({t:'C', ref:ref, a:at(ref,'+'), b:at(ref,'-'), c:p.v});
+    else if (k==='L' || k==='T') add({t:'L', ref:ref, a:at(ref,'1'), b:at(ref,'2'), l:p.v*1e-6, k:nb++});
+    else if (k==='LED') diode(ref, at(ref,'A'), at(ref,'K'), ledModel(p.color));
+    else if (k==='D') diode(ref, at(ref,'A'), at(ref,'K'), DMODEL[p.model]);
+    else if (k==='Z') diode(ref, at(ref,'A'), at(ref,'K'), zenerModel(p.vz));
+    else if (k==='Q'){ add({t:'Q', ref:ref, c:at(ref,'C'), b:at(ref,'B'), e:at(ref,'E'), m:NPN});
+      add({t:'C', ref:ref+'.cbe', a:at(ref,'B'), b:at(ref,'E'), c:NPN.cbe, hide:true}); add({t:'C', ref:ref+'.cbc', a:at(ref,'B'), b:at(ref,'C'), c:NPN.cbc, hide:true}); }
+    else if (k==='M'){ add({t:'M', ref:ref, d:at(ref,'D'), g:at(ref,'G'), s:at(ref,'S'), m:NMOS_IRFZ44N}); diode(ref+'.body', at(ref,'S'), at(ref,'D'), DMODEL.body); }
+    else if (k==='U' && p.model==='TL071') add({t:'OA', ref:ref, p:at(ref,'3'), n:at(ref,'2'), o:at(ref,'6'), vp:at(ref,'7'), vn:at(ref,'4'), m:OPAMP});
+    else if (k==='U' && p.model==='NE555'){
+      var x1=node('#'+ref+'.x');
+      add({t:'R', ref:ref+'.r1', a:at(ref,'8'), b:at(ref,'5'), g:1/5000, hide:true});
+      add({t:'R', ref:ref+'.r2', a:at(ref,'5'), b:x1, g:1/5000, hide:true});
+      add({t:'R', ref:ref+'.r3', a:x1, b:at(ref,'1'), g:1/5000, hide:true});
+      add({t:'T555', ref:ref, vcc:at(ref,'8'), gnd:at(ref,'1'), trg:at(ref,'2'), thr:at(ref,'6'), cv:at(ref,'5'), out:at(ref,'3'), dis:at(ref,'7'), rst:at(ref,'4'), m:T555, q:1});
+    }
+    else return {err:'unsupported part '+ref+' ('+k+')'};
+  }
+  // 面の「動かし方」：電源・入力（J の代わり）、外付けの負荷、結合インダクタ
+  (run.src||[]).forEach(function(s,i){ add({t:'V', ref:'src'+i, a:node(s.a||s.net), b:node(s.b||run.ref), s:s, k:nb++, label:s.label}); });
+  (run.load||[]).forEach(function(l,i){ add({t:'R', ref:'load'+i, a:node(l.a), b:node(l.b||run.ref), g:1/l.r, hide:true}); });
+  (run.coil||[]).forEach(function(c){   // センタータップ付きの一次コイル：半分ずつ L、結合係数 k
+    var lh=c.lp/(2+2*c.k), e1=add({t:'L', ref:c.ref+'.a', a:node(c.a), b:node(c.ct), l:lh, k:nb++}), e2=add({t:'L', ref:c.ref+'.b', a:node(c.ct), b:node(c.b), l:lh, k:nb++});
+    e1.mut=e2; e2.mut=e1; e1.mk=e2.mk=c.k*lh; });
+  return {si:si, st:st, run:run, nodes:nodes, nn:nn, nb:nb, els:els};
+}
+
+// ---- 1回分の行列を組む ----
+function assemble(ck, x, xprev, h, t, mode, method){
+  var N=ck.nn+ck.nb, A=[], b=new Array(N).fill(0), i;
+  for (i=0;i<N;i++) A.push(new Float64Array(N));
+  var V=function(n){ return n<0 ? 0 : x[n]; };
+  var G=function(a,c,g){ if (a>=0) A[a][a]+=g; if (c>=0) A[c][c]+=g; if (a>=0&&c>=0){ A[a][c]-=g; A[c][a]-=g; } };
+  var I=function(a,c,cur){ if (a>=0) b[a]-=cur; if (c>=0) b[c]+=cur; };      // a→c へ流れる電流源
+  var gmin=1e-12;
+  for (i=0;i<ck.nn;i++) A[i][i]+=1e-9;   // どの節点も 1 GΩ で基準へ（浮いた節点を決めるため。10 V で 10 nA）
+  ck.els.forEach(function(e){
+    if (e.t==='R') G(e.a,e.b,e.g);
+    else if (e.t==='C'){
+      if (mode==='dc'){ G(e.a,e.b,1e-12); return; }
+      var trap = method==='trap', gc=(trap?2:1)*e.c/h, ieq=gc*e.vp + (trap? e.ip : 0);
+      // i = gc·v − ieq：コンダクタンス gc と、a へ ieq を注入する電流源
+      G(e.a,e.b,gc); if (e.a>=0) b[e.a]+=ieq; if (e.b>=0) b[e.b]-=ieq;
+    }
+    else if (e.t==='L' || e.t==='V'){
+      var r=ck.nn+e.k;
+      if (e.a>=0){ A[e.a][r]+=1; A[r][e.a]+=1; } if (e.b>=0){ A[e.b][r]-=1; A[r][e.b]-=1; }
+      if (e.t==='V'){ b[r]=srcVal(e.s, t); return; }
+      if (mode==='dc'){ A[r][r]-=1e-9; return; }                      // 直流では短絡
+      var trap2 = method==='trap', f=(trap2?2:1)/h;
+      A[r][r]-= f*e.l; var rhs = -f*e.l*e.ip - (trap2 ? e.vp : 0);
+      if (e.mut){ var r2=ck.nn+e.mut.k; A[r][r2]-= f*e.mk; rhs -= f*e.mk*e.mut.ip; }
+      b[r]=rhs;
+    }
+    else if (e.t==='D'){
+      var m=e.m, nvt=m.n*VT, v=V(e.a)-V(e.b); v=lim(e,'v',v,nvt);
+      var ex=Math.exp(Math.min(v/nvt,90)), id=m.is*(ex-1), gd=m.is*ex/nvt;
+      if (m.bv){ var vr=-v-m.bv, nb2=m.nbv*VT, er=Math.exp(Math.min(vr/nb2,90)); id-=m.ibv*er; gd+=m.ibv*er/nb2; }
+      id+=gmin*v; gd+=gmin;
+      G(e.a,e.b,gd); I(e.a,e.b,id-gd*v);
+    }
+    else if (e.t==='Q'){
+      var mq=e.m, vbe=lim(e,'be',V(e.b)-V(e.e),VT), vbc=lim(e,'bc',V(e.b)-V(e.c),VT);
+      var ef=Math.exp(Math.min(vbe/VT,90)), er2=Math.exp(Math.min(vbc/VT,90));
+      var iF=mq.is*(ef-1), iR=mq.is*(er2-1), gF=mq.is*ef/VT+gmin, gR=mq.is*er2/VT+gmin;
+      var ic=iF-iR-iR/mq.br, ib=iF/mq.bf+iR/mq.br;
+      var dIc_be=gF, dIc_bc=-gR*(1+1/mq.br), dIb_be=gF/mq.bf, dIb_bc=gR/mq.br;
+      // 端子ごとに (∂/∂vbe, ∂/∂vbc)。線形化の点は制限したあとの vbe・vbc（SPICE と同じ）
+      [[e.c, ic, dIc_be, dIc_bc], [e.b, ib, dIb_be, dIb_bc], [e.e, -(ic+ib), -(dIc_be+dIb_be), -(dIc_bc+dIb_bc)]].forEach(function(r){
+        var k=r[0]; if (k<0) return; var dbe=r[2], dbc=r[3];
+        if (e.b>=0) A[k][e.b]+=dbe+dbc; if (e.e>=0) A[k][e.e]-=dbe; if (e.c>=0) A[k][e.c]-=dbc;
+        b[k]+= -r[1] + dbe*vbe + dbc*vbc; });
+    }
+    else if (e.t==='M' || e.t==='OA'){        // 数値微分で線形化
+      var terms = e.t==='M' ? [e.d,e.g,e.s] : [e.o], vars = e.t==='M' ? [e.d,e.g,e.s] : [e.o,e.p,e.n];
+      var f0=devI(e, V), J0=[];
+      terms.forEach(function(){ J0.push([]); });
+      vars.forEach(function(nv,j){ var dv=1e-6, save=nv>=0?x[nv]:0; if (nv>=0) x[nv]=save+dv; var f1=devI(e, V); if (nv>=0) x[nv]=save;
+        for (var q=0;q<terms.length;q++) J0[q][j]=(f1[q]-f0[q])/dv; });
+      nl(A,b,terms,f0,J0,vars,x);
+    }
+    else if (e.t==='T555'){
+      var mm=e.m, go=1/mm.ro;
+      if (e.q){ G(e.out,e.vcc,go); I(e.out,e.vcc,mm.voh*go); }      // OUT = V_CC − 1.7 V（10 Ω を通して）
+      else { G(e.out,e.gnd,go); I(e.gnd,e.out,mm.vol*go); }         // OUT = 0.1 V
+      G(e.dis, e.gnd, e.q ? 1e-9 : 1/mm.ron);
+    }
+  });
+  return {A:A, b:b};
+  function lim(e,key,v,nvt){ var o=(e.lv||(e.lv={}))[key]; if (o===undefined) o=0; var vn=pnjlim(v,o,nvt); e.lv[key]=vn; if (Math.abs(vn-v)>1e-9) ck._limited=true; return vn; }
+}
+// 非線形素子：端子 terms へ素子に流れ込む電流 I（線形化：I ≈ I0 + Σ g·(v − v0)）
+function nl(A,b,terms,I0,Jm,vars,x){
+  for (var q=0;q<terms.length;q++){ var k=terms[q]; if (k<0) continue; var acc=-I0[q];
+    for (var j=0;j<vars.length;j++){ var nv=vars[j]; if (nv<0) continue; A[k][nv]+=Jm[q][j]; acc+=Jm[q][j]*x[nv]; }
+    b[k]+=acc; }
+}
+function devI(e, V){
+  if (e.t==='M'){ var vd=V(e.d), vg=V(e.g), vs=V(e.s), sw=vd<vs, D=sw?vs:vd, S=sw?vd:vs, vgs=vg-S, vds=D-S, m=e.m;
+    var s=0.05, ov=s*Math.log(1+Math.exp(Math.min((vgs-m.vth)/s,60))), id = vds<ov ? m.k*(ov*vds-vds*vds/2) : m.k/2*ov*ov*(1+m.lam*(vds-ov));
+    return sw ? [-id, 0, id] : [id, 0, -id]; }
+  var mo=e.m, hi=V(e.vp)-mo.head, lo=V(e.vn)+mo.head, mid=(hi+lo)/2, hw=Math.max(0.1,(hi-lo)/2), tgt=mid+hw*Math.tanh(mo.a*(V(e.p)-V(e.n))/hw);
+  return [(V(e.o)-tgt)/mo.ro];
+}
+
+// ---- 解く：直流の動作点 → 時間刻み。記録は decim ごと ----
+function run(si, opt){ var r=runner(si, opt); if (r.err) return r; while (!r.step(1e9)); return r.result; }
+// 小分けに進める：step(ms) を呼ぶたびに ms ミリ秒ぶんだけ解いて、終わったら true（結果は .result、途中経過は .progress）
+function runner(si, opt){
+  opt=opt||{}; var ck=build(si); if (!ck) return {err:'この面には動かし方がまだない'}; if (ck.err) return ck;
+  var R=ck.run, N=ck.nn+ck.nb, h=R.dt, tEnd=opt.tEnd||R.tEnd, method=R.method||'trap', x=new Array(N).fill(0), t=0, i;
+  var newton=function(mode, hh, tt){ var xs=x.slice();
+    for (var it=0; it<150; it++){ ck._limited=false; var M=assemble(ck, x, null, hh, tt, mode, method), lim0=ck._limited, xn=solve(M.A, M.b); if (!xn) return false;
+      var damp = it>60 ? 0.25 : it>30 ? 0.5 : 1;   // 行ったり来たりするときは一歩を縮める
+      if (damp<1) for (var q0=0;q0<N;q0++) xn[q0]=x[q0]+damp*(xn[q0]-x[q0]);
+      var conv=true, loose=true; for (var q=0;q<N;q++){ var d=xn[q]-x[q]; if (q<ck.nn && Math.abs(d)>2) xn[q]=x[q]+2*Math.sign(d);
+        if (Math.abs(d) > 1e-6 + 1e-4*Math.abs(xn[q])) conv=false; if (Math.abs(d) > 1e-4 + 1e-3*Math.abs(xn[q])) loose=false; }
+      x=xn; if (conv && !lim0 && it>0) return true;
+      // 切り替わりの瞬間を細かく刻むと、大きな C の行列が悪くなって 1 µV まで詰め切れないことがある。
+      // 40 回を超えて 0.1 mV＋1e-3 の内側で揺れているだけなら受け入れる（回数を数えて報告する）
+      if (loose && !lim0 && it>40){ ck._loose=(ck._loose||0)+1; return true; } }   // 接合の電圧を制限している間は収束とみなさない（電流の許容は 1 µA＋1e-4）   // SPICE と同じ考え方：絶対（1 µV／1 nA）＋相対 1e-4
+    x=xs; return false; };
+  ck.els.forEach(function(e){ e.vp=0; e.ip=0; });
+  if (!newton('dc', h, 0)) { /* 直流で収まらなくても 0 から始める */ x=new Array(N).fill(0); }
+  var Vn=function(n){ return n<0?0:x[n]; };
+  // 初期条件の種（画面の注に出す）
+  // seed：直流の動作点に足す種（コンデンサは電圧、インダクタは電流）。足したことは画面の注に出す
+  ck.els.forEach(function(e){ if (e.t==='C'){ e.vp=Vn(e.a)-Vn(e.b)+((R.seed&&R.seed[e.ref])||0); e.ip=0; }
+    if (e.t==='L'){ e.ip=x[ck.nn+e.k]+((R.seed&&R.seed[e.ref])||0); e.vp=Vn(e.a)-Vn(e.b); } });
+  var stored0=0; ck.els.forEach(function(e){ if (e.t==='C') stored0+=0.5*e.c*e.vp*e.vp; if (e.t==='L') stored0+=0.5*e.l*e.ip*e.ip; });
+  var steps=Math.round(tEnd/h), decim=Math.max(1, Math.ceil(steps/(opt.maxSamples||20000))), rec={t:[], v:[], i:[]}, fails=0;
+  var energy={src:0, diss:0};
+  var stepOK=function(hh){
+    // 時刻 t+hh を解く。コンデンサの電圧は前の解で、Newton は前の x から
+    if (!newton('tr', hh, t+hh)) return false;
+    ck.els.forEach(function(e){
+      if (e.t==='C'){ var trap=method==='trap', gc=(trap?2:1)*e.c/hh, vn=Vn(e.a)-Vn(e.b), inew = trap ? gc*(vn-e.vp)-e.ip : gc*(vn-e.vp); e.vp=vn; e.ip=inew; }
+      if (e.t==='L'){ e.ip=x[ck.nn+e.k]; e.vp=Vn(e.a)-Vn(e.b); }
+      if (e.t==='T555'){ var cv=Vn(e.cv), q=e.q; if (Vn(e.rst)-Vn(e.gnd)<0.7) q=0; else if (Vn(e.trg)-Vn(e.gnd)<(cv-Vn(e.gnd))/2) q=1; else if (Vn(e.thr)>cv) q=0; e.q=q; }
+    });
+    return true; };
+  // 刻みが収まらなければ半分にして2回（最大 2^22 分割。再生的な切り替わり（ns 級）の瞬間だけ細かく刻む）。状態（x・コンデンサとインダクタの履歴・555 の状態・接合の制限）は丸ごと戻す
+  var snap=function(){ return {x:x.slice(), e:ck.els.map(function(e){ return [e.vp,e.ip,e.q,e.lv?JSON.stringify(e.lv):null]; })}; };
+  var restore=function(S0){ x=S0.x.slice(); ck.els.forEach(function(e,j){ e.vp=S0.e[j][0]; e.ip=S0.e[j][1]; e.q=S0.e[j][2]; e.lv=S0.e[j][3]?JSON.parse(S0.e[j][3]):undefined; }); };
+  var advance=function(hh, depth, t0){ var S0=snap(); var tt=t; t=t0; var ok=stepOK(hh); t=tt; if (ok) return true;
+    restore(S0); if (depth>=22) return false; nsub++;
+    if (!advance(hh/2, depth+1, t0)) return false; return advance(hh/2, depth+1, t0+hh/2); };
+  var nsub=0, s=0, R0={ progress:0, result:null };
+  var oneStep=function(){
+    if (!advance(h, 0, t)) return {err:'収束しない（t = '+t.toExponential(2)+' s）', ck:ck, rec:rec};
+    t+=h;
+    var cur=elCurrents(ck, x, h, method);
+    // エネルギー：電源が出した分と抵抗・ダイオード・トランジスタで消えた分
+    ck.els.forEach(function(e,j){ var vv=Vn(e.a!==undefined?e.a:-1)-Vn(e.b!==undefined?e.b:-1);
+      if (e.t==='V') energy.src += srcVal(e.s,t)*cur[j]*h;
+      else if (e.t==='R'||e.t==='D') energy.diss += vv*cur[j]*h;
+      else if (e.t==='Q') energy.diss += (Vn(e.c)-Vn(e.e))*cur[j]*h + (Vn(e.b)-Vn(e.e))*e._ib*h;
+      else if (e.t==='M') energy.diss += (Vn(e.d)-Vn(e.s))*cur[j]*h;
+      else if (e.t==='T555') energy.diss += 0; });
+    if (s%decim===0){ rec.t.push(t); rec.v.push(Float32Array.from(x.slice(0,ck.nn))); rec.i.push(Float32Array.from(cur)); }
+    s++; return null;
+  };
+  var finish=function(){
+    var stored=0; ck.els.forEach(function(e){ if (e.t==='C') stored+=0.5*e.c*e.vp*e.vp; if (e.t==='L') stored+=0.5*e.l*e.ip*e.ip; });
+    energy.stored=stored-stored0;
+    return {ck:ck, rec:rec, dt:h*decim, energy:energy, fails:fails, nsub:nsub, loose:ck._loose||0};
+  };
+  R0.step=function(ms){ var t0=Date.now();
+    while (s<steps){ var e=oneStep(); if (e){ R0.result=e; R0.err=e.err; return true; } if (Date.now()-t0>ms) break; }
+    R0.progress=s/steps; if (s>=steps){ R0.result=finish(); return true; } return false; };
+  return R0;
+}
+// 各素子の電流（a→b の向き。Q と M はコレクタ／ドレインへ流れ込む向き、V は＋端子から外へ出る向き）
+function elCurrents(ck, x, h, method){
+  var Vn=function(n){ return n<0?0:x[n]; };
+  return ck.els.map(function(e){
+    if (e.t==='R') return e.g*(Vn(e.a)-Vn(e.b));
+    if (e.t==='C') return e.ip;
+    if (e.t==='L') return x[ck.nn+e.k];
+    if (e.t==='V') return -x[ck.nn+e.k];
+    if (e.t==='D'){ var m=e.m, v=Vn(e.a)-Vn(e.b), id=m.is*(Math.exp(Math.min(v/(m.n*VT),90))-1); if (m.bv) id-=m.ibv*Math.exp(Math.min((-v-m.bv)/(m.nbv*VT),90)); return id; }
+    if (e.t==='Q'){ var mq=e.m, ef=Math.exp(Math.min((Vn(e.b)-Vn(e.e))/VT,90)), er=Math.exp(Math.min((Vn(e.b)-Vn(e.c))/VT,90)), iF=mq.is*(ef-1), iR=mq.is*(er-1); e._ib=iF/mq.bf+iR/mq.br; return iF-iR-iR/mq.br; }
+    if (e.t==='M') return devI(e, Vn)[0];
+    if (e.t==='OA') return -devI(e, Vn)[0];
+    if (e.t==='T555') return e.q;
+    return 0;
+  });
+}
+// ---- 測る道具 ----
+function series(res, probe){        // probe: 'NET' か 'A-B'（差）か 'I:REF'（素子の電流）
+  var ck=res.ck, rec=res.rec;
+  if (probe.indexOf('I:')===0){ var j=ck.els.findIndex(function(e){ return e.ref===probe.slice(2); }); return rec.i.map(function(a){ return a[j]; }); }
+  var ab=probe.split('-'), na=ab[0]===ck.run.ref?-1:ck.nodes[ab[0]], nb=ab[1]===undefined?-1:(ab[1]===ck.run.ref?-1:ck.nodes[ab[1]]);
+  return rec.v.map(function(a){ return (na<0?0:a[na]) - (nb<0?0:a[nb]); });
+}
+function crossings(tt, y, level, dir){ var out=[]; for (var i=1;i<y.length;i++){ var a=y[i-1]-level, b=y[i]-level;
+  if ((dir>=0 && a<0 && b>=0) || (dir<0 && a>0 && b<=0)) out.push(tt[i-1]+(tt[i]-tt[i-1])*a/(a-b)); } return out; }
+function period(tt, y, level, tFrom){ var c=crossings(tt,y,level,1).filter(function(q){ return q>=tFrom; }); if (c.length<3) return NaN;
+  return (c[c.length-1]-c[0])/(c.length-1); }
+function window_(tt, y, t0, t1){ var o=[]; for (var i=0;i<tt.length;i++) if (tt[i]>=t0 && tt[i]<=t1) o.push(y[i]); return o; }
+function stats(a){ var mn=Infinity, mx=-Infinity, s=0; a.forEach(function(v){ if (v<mn) mn=v; if (v>mx) mx=v; s+=v; }); return {min:mn, max:mx, mean:s/a.length, pp:mx-mn}; }
+
+// ---- 式の値と解いた値を並べる（UI と test_sim.js が同じ表を使う）。許容差は面ごとに決め、理由を書く ----
+function compare(si, res){
+  var st=J.STAGES[si], w=J.wisdom(si), P=st.parts, rows=[], R=st.run, tt=res.rec.t;
+  var row=function(name, f, x, unit, ok, rule, note){ rows.push({name:name, formula:f, sim:x, unit:unit, diff:(x-f)/f, ok:ok, rule:rule, note:note||''}); };
+  var win=function(p){ return stats(window_(tt, series(res,p), R.view[0], R.view[1])); };
+  if (st.id===1){
+    var y=series(res,'Q1C'), T=period(tt,y,2.5,R.view[0]), sw=win('Q1C').pp, vbe=0.65, T2=2*P.R2.v*P.C1.v*Math.log((st.vcc-vbe+sw)/(st.vcc-vbe));
+    row('周期 T', w.T, T, 's', T<w.T && T>0.6*w.T, '式より短く（0.6〜1倍）', '式は「振れ幅＝電源電圧」と置いた近似。解くとコレクタの振れは '+fmt(sw)+' V（LED のぶん小さい）');
+    row('振れ幅を直した式', T2, T, 's', Math.abs(T/T2-1)<0.10, '±10%', 'T = 2RC·ln((V_CC−V_BE+ΔV)/(V_CC−V_BE))、ΔV = '+fmt(sw)+' V');
+  }
+  if (st.id===9){
+    var yo=series(res,'OUT'), Tm=period(tt,yo,1.6,R.view[0]), hi=0, n=0; window_(tt,yo,R.view[0],R.view[1]).forEach(function(v){ n++; if (v>1.6) hi++; });
+    row('周期 T', w.T, Tm, 's', Math.abs(Tm/w.T-1)<0.05, '±5%');
+    row('デューティ', w.duty, hi/n, '', Math.abs((hi/n)/w.duty-1)<0.05, '±5%');
+  }
+  if (st.id===3){
+    var o=win('DCP');
+    row('出力の平均', w.Vdc, o.mean, 'V', Math.abs(o.mean/w.Vdc-1)<0.10, '±10%', '式は V_F = 0.7 V と置いた。解くと大きな充電電流でダイオードの電圧が少し高い');
+    row('リプル ΔV', w.ripple50, o.pp, 'V', o.pp<=w.ripple50 && o.pp>=0.6*w.ripple50, '式以下（0.6〜1倍）', '式は「半周期まるごと放電する」とした上限。実際は山の近くで充電している時間ぶん放電が短い');
+  }
+  return rows;
+  function fmt(v){ return String(Number(v.toPrecision(3))); }
+}
+function energyCheck(res){ var e=res.energy; return {src:e.src, used:e.diss+e.stored, err:(e.diss+e.stored-e.src)/e.src}; }
+
+return { runner:runner, compare:compare, energyCheck:energyCheck, VT:VT, DMODEL:DMODEL, NPN:NPN, NMOS_IRFZ44N:NMOS_IRFZ44N, OPAMP:OPAMP, T555:T555, ledModel:ledModel, zenerModel:zenerModel,
+  build:build, run:run, series:series, crossings:crossings, period:period, window:window_, stats:stats, srcVal:srcVal, solve:solve };
+})(JISSO);
+</script>
+
 <script>
 // ===== UI =====
 if (window.self!==window.top) document.body.classList.add('embed');
@@ -1743,9 +2065,13 @@ function drawSch(cv, g, opt){
   var X=function(p){ return [ox+p[0]*u, oy+p[1]*u]; };
   var INK='#2a2722', DONE='#2f7d5a', lw=Math.max(1.2,0.085*u);
   ctx.lineCap='round'; ctx.lineJoin='round';
-  // 配線
+  // 配線（動かしている間は、そのネットの電圧で色を付ける）
+  var simo=opt.sim, wnets = simo ? schWireNets(st) : null;
   ctx.strokeStyle=INK; ctx.lineWidth=lw;
-  st.sch.wr.forEach(function(pl){ ctx.beginPath(); pl.forEach(function(p,i){ var q=X(p); if (i) ctx.lineTo(q[0],q[1]); else ctx.moveTo(q[0],q[1]); }); ctx.stroke(); });
+  st.sch.wr.forEach(function(pl,wi){ ctx.beginPath(); pl.forEach(function(p,i){ var q=X(p); if (i) ctx.lineTo(q[0],q[1]); else ctx.moveTo(q[0],q[1]); });
+    if (simo){ var vv=simNetV(simo, wnets[wi]); ctx.strokeStyle = vv==null ? INK : vColor(vv, simo.vmin, simo.vmax); ctx.lineWidth=lw*1.6; }
+    ctx.stroke(); });
+  ctx.strokeStyle=INK; ctx.lineWidth=lw;
   J.schDots(st).forEach(function(p){ var q=X(p); ctx.beginPath(); ctx.arc(q[0],q[1],Math.max(2.4,0.17*u),0,2*Math.PI); ctx.fillStyle=INK; ctx.fill(); });
   // 強調する記号の後ろに淡い面
   var HL='#c9761f';
@@ -1764,6 +2090,7 @@ function drawSch(cv, g, opt){
     ctx.fillText(ref + (placed2?' ✓':''), q[0], q[1]);
     var v = p.kind==='J' ? '' : J.schValue(p); if (v){ ctx.font='500 '+Math.max(9,0.58*u)+'px '+monoF(); ctx.fillStyle= on2 ? HL : placed2 ? DONE : '#a8452f'; ctx.fillText(v, q[0], q[1]+fs*1.05); } }
   (st.sch.ports||[]).forEach(function(q){ drawPort(ctx, X, u, q, INK, lw); });
+  if (simo) drawSimOverlay(ctx, st, X, u, simo);
   (st.sch.txt||[]).forEach(function(t){ var q=X([t[0],t[1]]); ctx.font='700 '+Math.max(9,0.6*u)+'px '+monoF(); ctx.fillStyle=INK; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(t[2], q[0], q[1]); });
 }
 // 電源記号：up＝上へ棒と名前、down＝下へ棒と名前、gnd＝接地、flagR/flagL＝ネット名の旗（同じ名前どうしがつながる）
@@ -2019,10 +2346,125 @@ function finish(){
   if (nb && S.demoMs==null){ S.save.best[key]=t; persist(); } else if (nb) S.save.best[key]=t;
   setTimeout(function(){ showClear(t, prev, nb); }, S.demoMs!=null ? 0 : 650);
 }
+// ================= 動いている様子（シミュレータの結果で描く） =================
+// 回路図の配線ごとのネット（ピンとポートから、つながりをたどって決める）
+var WNET_CACHE={};
+function schWireNets(st){
+  if (WNET_CACHE[st.id]) return WNET_CACHE[st.id];
+  var wr=st.sch.wr, n=wr.length, par=[], i, j, pn=J.pinNet(st), net=new Array(n).fill(null);
+  for (i=0;i<n;i++) par.push(i);
+  var f=function(a){ while (par[a]!==a){ par[a]=par[par[a]]; a=par[a]; } return a; };
+  var segs=function(pl){ var o=[]; for (var k=0;k+1<pl.length;k++) o.push([pl[k],pl[k+1]]); return o; };
+  var on=function(p,sg){ var ax=sg[0][0],ay=sg[0][1],bx=sg[1][0],by=sg[1][1],dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy,t=L?((p[0]-ax)*dx+(p[1]-ay)*dy)/L:0; t=Math.max(0,Math.min(1,t));
+    return Math.hypot(ax+t*dx-p[0], ay+t*dy-p[1])<1e-6; };
+  for (i=0;i<n;i++) for (j=i+1;j<n;j++){ var hit=false;
+    segs(wr[i]).forEach(function(a){ segs(wr[j]).forEach(function(b){ if (on(a[0],b)||on(a[1],b)||on(b[0],a)||on(b[1],a)) hit=true; }); });
+    if (hit) par[f(i)]=f(j); }
+  var gnet={};
+  for (var ref in st.sch.sym){ var P=J.schPins(st,ref); for (var k in P){ var nm=pn[ref+'.'+k]; if (!nm) continue;
+    for (i=0;i<n;i++) if (segs(wr[i]).some(function(sg){ return on(P[k],sg); })) gnet[f(i)]=nm; } }
+  (st.sch.ports||[]).forEach(function(q){ for (i=0;i<n;i++) if (segs(wr[i]).some(function(sg){ return on([q[0],q[1]],sg); })) gnet[f(i)]=q[2]; });
+  for (i=0;i<n;i++) net[i]=gnet[f(i)]||null;
+  return (WNET_CACHE[st.id]=net);
+}
+function simNetV(so, nm){ if (!nm) return null; var ck=so.res.ck; if (nm===ck.run.ref) return 0; var ni=ck.nodes[nm]; if (ni===undefined) return null; return so.res.rec.v[so.k][ni]; }
+function vColor(v, lo, hi){ var t=Math.max(0,Math.min(1,(v-lo)/((hi-lo)||1))); return 'hsl('+Math.round(225-225*t)+',65%,'+Math.round(42+6*Math.sin(Math.PI*t))+'%)'; }
+// 電流の大きさ → 点の速さ（対数）。1 µA で止まりかけ、100 mA で速い
+function iLevel(I){ var a=Math.abs(I); return a<1e-6 ? 0 : Math.min(5, Math.log10(a/1e-6)); }
+function drawSimOverlay(ctx, st, X, u, so){
+  var ck=so.res.ck, cur=so.res.rec.i[so.k];
+  ck.els.forEach(function(e,j){
+    if (e.hide || !st.sch.sym[e.ref]) return; var k=st.parts[e.ref].kind, I=cur[j], path;
+    if (k==='Q'){ var P=J.schPins(st,e.ref); path=[P.C, P.E]; }
+    else if (k==='M'){ var PM=J.schPins(st,e.ref); path=[PM.D, PM.S]; }
+    else if (k==='U') return;
+    else { var ord=J.PIN_ORDER[k], P2=J.schPins(st,e.ref); if (!P2[ord[0]]||!P2[ord[1]]) return; path=[P2[ord[0]], P2[ord[1]]]; }
+    if (k==='LED'){   // LED は電流に応じて光る（10 mA で目いっぱい）
+      var P3=J.schPins(st,e.ref), c=X([(P3.A[0]+P3.K[0])/2,(P3.A[1]+P3.K[1])/2]), b=Math.max(0,Math.min(1.2,I/0.01)), col=J.LEDC[st.parts[e.ref].color].c;
+      if (b>0.02){ var g=ctx.createRadialGradient(c[0],c[1],0,c[0],c[1],1.6*u); g.addColorStop(0, hexA(col, 0.85*b)); g.addColorStop(1, hexA(col, 0));
+        ctx.fillStyle=g; ctx.beginPath(); ctx.arc(c[0],c[1],1.6*u,0,2*Math.PI); ctx.fill(); } }
+    var L=iLevel(I); if (L<=0) return;
+    var a=X(path[0]), bq=X(path[1]), len=Math.hypot(bq[0]-a[0], bq[1]-a[1]); if (len<1) return;
+    var nd=1+Math.floor(L), sp=(0.15+0.35*L), ph=(so.wall*sp)%1;
+    ctx.fillStyle='#ffd24a'; ctx.strokeStyle='rgba(60,40,0,.6)'; ctx.lineWidth=1;
+    for (var q=0;q<nd;q++){ var f=((q/nd + ph)%1); if (I<0) f=1-f; var x=a[0]+(bq[0]-a[0])*f, y=a[1]+(bq[1]-a[1])*f;
+      ctx.beginPath(); ctx.arc(x,y,Math.max(2,0.14*u),0,2*Math.PI); ctx.fill(); ctx.stroke(); }
+  });
+}
+function hexA(hex, a){ var n=parseInt(hex.slice(1),16); return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a.toFixed(3)+')'; }
+var SIMV={ si:-1, res:null, rows:null, r:null, playing:false, start:0, freeze:null };
+function simReset(si){ SIMV.playing=false; if (SIMV.si!==si){ SIMV.si=si; SIMV.res=null; SIMV.rows=null; SIMV.r=null; }
+  $('#simBox').classList.add('hidden'); $('#simCmp').classList.add('hidden');
+  var st=J.STAGES[si], b=$('#btnSim'); b.textContent = st.run ? '▶ 動かす' : '動かす（この面はまだ）'; b.classList.toggle('off', !st.run); }
+function simMessage(m){ $('#simBox').classList.remove('hidden'); $('#simMsg').innerHTML=m; }
+function simAccept(si, res){   // 検算（test_sim.js と同じ表）が通らなければ動かさない
+  var rows=SIM.compare(si,res); SIMV.rows=rows; return rows.length>0 && rows.every(function(r){ return r.ok; }); }
+function simShowCmp(si){
+  var st=J.STAGES[si], R=st.run, fmt=function(v){ return String(Number(v.toPrecision(3))); };
+  var html='<b>解いた結果</b>（同じネットリスト・同じ定数を、節点解析とニュートン法で時間を刻んで解いた）'+
+    SIMV.rows.map(function(r){ var d=(r.diff>=0?'+':'')+(r.diff*100).toFixed(1)+'%';
+      return '<div>'+r.name+'：式 <b>'+fmt(r.formula)+'</b> ／ 解 <b>'+fmt(r.sim)+'</b> '+r.unit+'（'+d+'）<span class="'+(r.ok?'ok':'ng')+'">'+(r.ok?' 検算OK':' 合わない')+'</span>'+(r.note?'<small>'+r.note+'</small>':'')+'</div>'; }).join('')+
+    (R.seedNote ? '<small>'+R.seedNote+'</small>' : '')+
+    '<small>素子は代表値の模型（ダイオード＝ショックレーの式、トランジスタ＝エバース・モル＋接合容量、555＝比較器とフリップフロップの振る舞い）。型番のデータシートを写したものではない。</small>';
+  var c=$('#simCmp'); c.innerHTML=html; c.classList.remove('hidden');
+}
+function simStart(){
+  var si=FIG.si, st=J.STAGES[si];
+  if (!st.run){ simMessage('この面はまだ動かせていない（シミュレータの検算をまだ通していない）。'); return; }
+  if (SIMV.playing){ SIMV.playing=false; $('#btnSim').textContent='▶ 動かす'; return; }
+  if (SIMV.res){ simPlay(); return; }
+  var r=SIM.runner(si); if (r.err){ simMessage('この面はまだ動かせていない：'+r.err); return; }
+  SIMV.r=r; $('#btnSim').textContent='計算中…';
+  var tick=function(){ if (SIMV.r!==r) return; var done=r.step(25);
+    simMessage('計算中 '+Math.round(r.progress*100)+'%（端末で解いている。最初の1回だけ）');
+    if (!done){ requestAnimationFrame(tick); return; }
+    SIMV.r=null;
+    if (r.err || !r.result || r.result.err){ simMessage('この面はまだ動かせていない：'+((r.result&&r.result.err)||r.err)); $('#btnSim').textContent='▶ 動かす'; return; }
+    SIMV.res=r.result;
+    if (!simAccept(si, r.result)){ simShowCmp(si); simMessage('解いた値が式と合わないので、動く様子は出さない（上の表を見て）。'); $('#btnSim').textContent='▶ 動かす'; return; }
+    simShowCmp(si); simPlay(); };
+  requestAnimationFrame(tick);
+}
+function simPrepare(){ var R=J.STAGES[SIMV.si].run, res=SIMV.res, ck=res.ck, lo=Infinity, hi=-Infinity;
+  res.rec.v.forEach(function(v,k){ if (res.rec.t[k]<R.view[0]) return; for (var nm in ck.nodes){ if (nm.charAt(0)==='#') continue; var x=v[ck.nodes[nm]]; if (x<lo) lo=x; if (x>hi) hi=x; } });
+  SIMV.vmin=Math.min(lo,0); SIMV.vmax=Math.max(hi,0); }
+function simPlay(){ simPrepare(); SIMV.playing=true; SIMV.start=performance.now(); $('#btnSim').textContent='■ 止める';
+  var R=J.STAGES[SIMV.si].run;
+  $('#simLegend').innerHTML='線の色＝その点の電圧（<span style="color:'+vColor(SIMV.vmin,SIMV.vmin,SIMV.vmax)+'">■</span> '+SIMV.vmin.toFixed(1)+' V 〜 <span style="color:'+vColor(SIMV.vmax,SIMV.vmin,SIMV.vmax)+'">■</span> '+SIMV.vmax.toFixed(1)+' V）・黄の点＝電流の向き（速さは電流の対数：1 µA〜100 mA）・LED は電流で光る'+(R.speed<1?'・<b>再生は実時間の × 1/'+Math.round(1/R.speed)+'</b>':'・再生は実時間');
+  $('#simBox').classList.remove('hidden');
+  var loop=function(){ if (!SIMV.playing) return; simFrame((performance.now()-SIMV.start)/1000); requestAnimationFrame(loop); }; loop(); }
+function simTimeIndex(tsim){ var tt=SIMV.res.rec.t, lo=0, hi=tt.length-1; while (hi-lo>1){ var m=(lo+hi)>>1; if (tt[m]<tsim) lo=m; else hi=m; } return hi; }
+function simFrame(wall, tFix){
+  var R=J.STAGES[SIMV.si].run, span=R.view[1]-R.view[0], tsim = tFix!=null ? tFix : R.view[0] + ((wall*R.speed) % span), k=simTimeIndex(tsim);
+  FIG.simo={res:SIMV.res, k:k, wall:wall, vmin:SIMV.vmin, vmax:SIMV.vmax};
+  if (FIG.view==='sch') drawSch($('#cFig'), FIG.g, {hl:FIG.hl, sim:FIG.simo}); else drawFig();
+  drawScope(tsim);
+  $('#simMsg').innerHTML='t = '+tsim.toFixed(R.speed<1?4:2)+' s';
+}
+function drawScope(tsim){
+  var cv=$('#cScope'), f=fitCanvas(cv), ctx=cv.getContext('2d'), R=J.STAGES[SIMV.si].run, res=SIMV.res;
+  ctx.setTransform(f.d,0,0,f.d,0,0); ctx.clearRect(0,0,f.w,f.h);
+  var win=R.scopeWin || Math.min(2, R.view[1]-R.view[0]), t0=Math.max(R.view[0], tsim-win), cols=['#5fd3c4','#ff7a5c','#ffcf5a'];
+  var ys=R.scope.map(function(sc){ return SIM.series(res, sc.p); }), lo=Infinity, hi=-Infinity;
+  ys.forEach(function(y){ SIM.window(res.rec.t,y,R.view[0],R.view[1]).forEach(function(v){ if (v<lo) lo=v; if (v>hi) hi=v; }); });
+  var pad=(hi-lo)*0.08||1; lo-=pad; hi+=pad; var X=function(t){ return 30+(f.w-36)*(t-t0)/win; }, Y=function(v){ return 6+(f.h-22)*(1-(v-lo)/(hi-lo)); };
+  ctx.strokeStyle='rgba(255,255,255,.12)'; ctx.lineWidth=1; [lo+pad, (lo+hi)/2, hi-pad].forEach(function(v){ ctx.beginPath(); ctx.moveTo(30,Y(v)); ctx.lineTo(f.w-6,Y(v)); ctx.stroke(); });
+  if (lo<0 && hi>0){ ctx.strokeStyle='rgba(255,255,255,.3)'; ctx.beginPath(); ctx.moveTo(30,Y(0)); ctx.lineTo(f.w-6,Y(0)); ctx.stroke(); }
+  ctx.fillStyle='#9fb3a8'; ctx.font='10px '+monoF(); ctx.textAlign='right'; ctx.textBaseline='middle';
+  ctx.fillText((hi-pad).toFixed(1),27,Y(hi-pad)); ctx.fillText((lo+pad).toFixed(1),27,Y(lo+pad));
+  ys.forEach(function(y,i){ ctx.strokeStyle=cols[i]; ctx.lineWidth=1.6; ctx.beginPath(); var st0=false;
+    for (var k=0;k<res.rec.t.length;k++){ var t=res.rec.t[k]; if (t<t0) continue; if (t>tsim) break; var px=X(t), py=Y(y[k]); if (st0) ctx.lineTo(px,py); else { ctx.moveTo(px,py); st0=true; } }
+    ctx.stroke(); });
+  ctx.textAlign='left'; ctx.textBaseline='alphabetic'; var lx=32;
+  R.scope.forEach(function(sc,i){ ctx.fillStyle=cols[i]; ctx.fillText(sc.name, lx, f.h-4); lx+=ctx.measureText(sc.name).width+12; });
+  ctx.fillStyle='#9fb3a8'; ctx.textAlign='right'; ctx.fillText('横 '+(win>=1?win.toFixed(0)+' s':(win*1000).toFixed(0)+' ms')+' 幅', f.w-6, f.h-4);
+}
+$('#btnSim').addEventListener('click', function(e){ e.stopPropagation(); simStart(); });
+
 // ---- 図（回路図｜基板）と知恵：クリア画面と解説で共通 ----
 var FIG={ g:null, view:'sch', hl:{} };
 function drawFig(){ if (!FIG.g) return; var cv=$('#cFig'); $('#fig').classList.toggle('pcb', FIG.view==='pcb');
-  if (FIG.view==='pcb') drawPcb(cv, FIG.g, {stat:true, hl:FIG.hl}); else drawSch(cv, FIG.g, {hl:FIG.hl}); }
+  if (FIG.view==='pcb') drawPcb(cv, FIG.g, {stat:true, hl:FIG.hl}); else drawSch(cv, FIG.g, {hl:FIG.hl, sim: (SIMV.res && SIMV.si===FIG.si && (SIMV.playing||SIMV.freeze!=null)) ? FIG.simo : null}); }
 function wisHTML(si){
   return J.wisdom(si).lines.map(function(l,pi){
     var html=l.split(/(<[^>]*>)/).map(function(seg){ if (seg.charAt(0)==='<') return seg;
@@ -2042,8 +2484,9 @@ $('#clWis').addEventListener('click', function(e){
 (function(){ var bs=document.querySelectorAll('.figtabs button'); for (var i=0;i<bs.length;i++) bs[i].addEventListener('click', function(){
   FIG.view=this.dataset.v; for (var j=0;j<bs.length;j++) bs[j].classList.toggle('on', bs[j]===this); drawFig(); }); })();
 $('#cFig').addEventListener('click', function(){ $('#fig').classList.toggle('big'); drawFig(); });
+(function(){ var stop=function(){ SIMV.playing=false; }; document.addEventListener('visibilitychange', function(){ if (document.hidden) stop(); }); })();
 function fillExplain(si, tray){
-  FIG.si=si; FIG.g=J.solvedGame(si); FIG.view='sch'; FIG.hl={};
+  FIG.si=si; FIG.g=J.solvedGame(si); FIG.view='sch'; FIG.hl={}; FIG.simo=null; simReset(si);
   var bs=document.querySelectorAll('.figtabs button'); for (var i=0;i<bs.length;i++) bs[i].classList.toggle('on', bs[i].dataset.v==='sch');
   $('#fig').classList.remove('big');
   $('#clWis').innerHTML=wisHTML(si);
@@ -2141,9 +2584,16 @@ function demoHl(){ var p=qp('p'), h=qp('hl'), v=qp('v');
   else if (h){ var re=document.querySelector('#clWis .ref[data-ref="'+h+'"]'); setHl([h], re ? re.closest('p') : null, re); }
   else drawFig(); }
 function runDemo(dm){
+  if (dm==='simtime'){ var out={}; [1,9,3].forEach(function(id){ var t0=performance.now(), r=SIM.run(J.siById(id)); out['s'+id]={ms:Math.round(performance.now()-t0), err:r.err||null, ok: r.err?false:SIM.compare(J.siById(id),r).every(function(q){ return q.ok; })}; });
+    document.documentElement.setAttribute('data-simtime', JSON.stringify(out)); return; }
   if (dm==='exclick'){ var before=lsGet(LS_KEY); showStart(); document.querySelectorAll('.stg .exb')[10].click(); var r=document.querySelector('#clWis .ref'); r.click(); $('#cFig').click();
     document.documentElement.setAttribute('data-ex', JSON.stringify({explain:$('#ovClear').classList.contains('explain'), shown:!$('#ovClear').classList.contains('hidden'), hl:Object.keys(FIG.hl), refOn:document.querySelectorAll('#clWis .ref.on').length, big:$('#fig').classList.contains('big'), stage:$('#clStage').textContent, saveUnchanged: lsGet(LS_KEY)===before, gameStarted: !!S.started })); return; }
-  if (dm==='explain'){ showExplain(Math.max(0,J.siById(parseInt(qp('s')||'1',10)||1))); demoHl(); if (qp('scroll')) $('#ovClear').scrollTop=+qp('scroll'); return; }
+  if (dm==='explain'){ showExplain(Math.max(0,J.siById(parseInt(qp('s')||'1',10)||1))); demoHl();
+    if (qp('sim')){ var si1=FIG.si, res1=SIM.run(si1); SIMV.res=res1;
+      if (res1.err) simMessage('この面はまだ動かせていない：'+res1.err);
+      else { var acc=simAccept(si1,res1); simShowCmp(si1); if (acc){ simPrepare(); SIMV.freeze=+(qp('t')||J.STAGES[si1].run.view[0]); simPlay(); SIMV.playing=false; $('#btnSim').textContent='▶ 動かす';
+        simFrame(+(qp('wall')||0.3), SIMV.freeze); } else simMessage('解いた値が式と合わないので、動く様子は出さない'); } }
+    if (qp('scroll')) $('#ovClear').scrollTop=+qp('scroll'); return; }
   if (dm==='auto'){ var si0=Math.max(0,J.siById(parseInt(qp('s')||'1',10)||1)); startStage(si0, qp('m')||'easy', J.rngOf(11));
     setTimeout(function(){ try{ autoUI(); }catch(e){ document.documentElement.setAttribute('data-auto','ERR '+e.message); } setTimeout(function(){ document.documentElement.setAttribute('data-clear', $('#ovClear').classList.contains('hidden')?'hidden':'shown'); }, 1200); }, 300); return; }
   var si=Math.max(0,J.siById(parseInt(qp('s')||'1',10)||1)), m=qp('m')||(dm==='hard'?'hard':'easy'), rng=J.rngOf(7);
