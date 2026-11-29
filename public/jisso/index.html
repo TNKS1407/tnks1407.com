@@ -1049,7 +1049,14 @@ var RUN = {
   9:{ ref:'GND', src:[{net:'VCC', dc:5, label:'+5V'}], method:'be', dt:5e-4, tEnd:4,
       scope:[{p:'TH', name:'C1（2・6番）'},{p:'OUT', name:'出力（3番）'}], view:[1.5,4], speed:1 },
   3:{ ref:'DCN', src:[{a:'AC1', b:'AC2', sine:{vrms:9, f:50}, label:'AC 9V 50Hz'}], method:'be', dt:2e-5, tEnd:0.3,
-      scope:[{p:'AC1-AC2', name:'AC 入力'},{p:'DCP', name:'出力（C1）'}], view:[0.2,0.3], speed:1/20 }
+      scope:[{p:'AC1-AC2', name:'AC 入力'},{p:'DCP', name:'出力（C1）'}], view:[0.2,0.3], speed:1/20 },
+  8:{ ref:'G', src:[{a:'AC', b:'G', sine:{vrms:6, f:50}, label:'AC 6V 50Hz'}], method:'be', dt:5e-5, tEnd:1.0,
+      scope:[{p:'AC', name:'AC 入力'},{p:'X', name:'C1 の右（足場）'},{p:'OUT', name:'出力（C2）'}], view:[0.9,1.0], speed:1/20 },
+  7:{ ref:'GND', src:[{net:'VIN', tri:{lo:9, hi:12, T:2}, label:'入力 9〜12V'}], method:'be', dt:2e-3, tEnd:2,
+      scope:[{p:'VIN', name:'入力'},{p:'OUT', name:'出力'}], view:[0,2], speed:1, scopeWin:2 },
+  2:{ ref:'GND', src:[{net:'VCC', tri:{lo:4, hi:6, T:2}, label:'電源 4〜6V'}], method:'be', dt:2e-3, tEnd:2,
+      scope:[{p:'I:R1', name:'I_ref（R1）', k:1000, unit:'mA'},{p:'I:LED1', name:'LED1（赤）', k:1000, unit:'mA'},{p:'I:LED2', name:'LED2（緑）', k:1000, unit:'mA'}],
+      view:[0,2], speed:1, scopeWin:2, note:'電源をゆっくり 4〜6 V で振っている。どの電源電圧でも、2本の出力は基準と同じ電流を写す' }
 };
 STAGES.forEach(function(st){ if (RUN[st.id]) st.run = RUN[st.id]; });
 
@@ -1500,7 +1507,7 @@ var DMODEL = {
   '1N4148': {is:2.5e-9, n:1.75, rs:0.6},           // 10 mA で 0.69 V
   body:     {is:1e-9,   n:1.5,  rs:0.01}           // MOSFET のボディダイオード
 };
-function ledModel(color){ return {is:1.6e-19, n:2.0, rs:5}; }   // 10 mA で ≈ 2.0 V（赤・緑とも同じ代表値と置く）
+function ledModel(color){ var vf = color==='green' ? 2.2 : 2.0; return {is:0.01/Math.exp(vf/(2.0*VT)), n:2.0, rs:5}; }   // 10 mA で 赤 ≈ 2.0 V・緑 ≈ 2.2 V（代表値）
 function zenerModel(vz){ return {is:2.5e-9, n:1.75, rs:1, bv:vz, ibv:1e-3, nbv:1.0}; }   // 降伏：−vz で 1 mA
 var NPN = {is:1.15e-14, bf:200, br:2, cbe:50e-12, cbc:3e-12};  // 1 mA で V_BE ≈ 0.65 V、hFE は面の仮定値 200。接合容量は小信号用の代表値と置く（切り替えに有限の時間を与える）
 var NMOS_IRFZ44N = {vth:3.0, k:8.2, lam:0.01};                  // 2乗則。K は V_GS=10 V で R_on ≈ 17 mΩ になる値
@@ -1761,9 +1768,10 @@ function compare(si, res){
   var row=function(name, f, x, unit, ok, rule, note){ rows.push({name:name, formula:f, sim:x, unit:unit, diff:(x-f)/f, ok:ok, rule:rule, note:note||''}); };
   var win=function(p){ return stats(window_(tt, series(res,p), R.view[0], R.view[1])); };
   if (st.id===1){
-    var y=series(res,'Q1C'), T=period(tt,y,2.5,R.view[0]), sw=win('Q1C').pp, vbe=0.65, T2=2*P.R2.v*P.C1.v*Math.log((st.vcc-vbe+sw)/(st.vcc-vbe));
-    row('周期 T', w.T, T, 's', T<w.T && T>0.6*w.T, '式より短く（0.6〜1倍）', '式は「振れ幅＝電源電圧」と置いた近似。解くとコレクタの振れは '+fmt(sw)+' V（LED のぶん小さい）');
-    row('振れ幅を直した式', T2, T, 's', Math.abs(T/T2-1)<0.10, '±10%', 'T = 2RC·ln((V_CC−V_BE+ΔV)/(V_CC−V_BE))、ΔV = '+fmt(sw)+' V');
+    var y=series(res,'Q1C'), T=period(tt,y,2.5,R.view[0]), sw1=win('Q1C').pp, sw2=win('Q2C').pp, vbe=0.65,
+        T2=P.R2.v*P.C1.v*Math.log((st.vcc-vbe+sw1)/(st.vcc-vbe)) + P.R3.v*P.C2.v*Math.log((st.vcc-vbe+sw2)/(st.vcc-vbe));
+    row('周期 T', w.T, T, 's', T<w.T && T>0.6*w.T, '式より短く（0.6〜1倍）', '式は「振れ幅＝電源電圧」と置いた近似。解くとコレクタの振れは Q1 側 '+fmt(sw1)+' V・Q2 側 '+fmt(sw2)+' V（赤と緑の LED のぶん小さい）');
+    row('振れ幅を直した式', T2, T, 's', Math.abs(T/T2-1)<0.10, '±10%', 'T = R2C1·ln((V_CC−V_BE+ΔV₁)/(V_CC−V_BE)) + R3C2·ln(…ΔV₂…)、ΔV₁ = '+fmt(sw1)+' V（C1 を動かす Q1 側）・ΔV₂ = '+fmt(sw2)+' V');
   }
   if (st.id===9){
     var yo=series(res,'OUT'), Tm=period(tt,yo,1.6,R.view[0]), hi=0, n=0; window_(tt,yo,R.view[0],R.view[1]).forEach(function(v){ n++; if (v>1.6) hi++; });
@@ -1775,7 +1783,28 @@ function compare(si, res){
     row('出力の平均', w.Vdc, o.mean, 'V', Math.abs(o.mean/w.Vdc-1)<0.10, '±10%', '式は V_F = 0.7 V と置いた。解くと大きな充電電流でダイオードの電圧が少し高い');
     row('リプル ΔV', w.ripple50, o.pp, 'V', o.pp<=w.ripple50 && o.pp>=0.6*w.ripple50, '式以下（0.6〜1倍）', '式は「半周期まるごと放電する」とした上限。実際は山の近くで充電している時間ぶん放電が短い');
   }
+  if (st.id===8){
+    var o8=win('OUT');
+    row('出力の平均', w.Vout, o8.mean, 'V', o8.mean<=w.Vout && o8.mean>=0.8*w.Vout, '無負荷の式以下（0.8〜1倍）', '式は無負荷。2.2 kΩ と LED に ≈ 6 mA 取り出すと、1周期ごとの電荷の受け渡しのぶん下がる');
+    row('リプル ΔV', w.ripple50, o8.pp, 'V', o8.pp<=w.ripple50 && o8.pp>=0.5*w.ripple50, '目安以下（0.5〜1倍）', '目安は「1周期まるごと C2 だけで支える」とした上限');
+  }
+  if (st.id===7){
+    var vin=series(res,'VIN'), vo=series(res,'OUT'), iz=series(res,'I:ZD1'), at=function(v){ var b=0, d=1e9; vin.forEach(function(q,k){ if (Math.abs(q-v)<d){ d=Math.abs(q-v); b=k; } }); return b; };
+    var k9=at(9), k12=at(12), vo9=vo[k9], vo12=vo[k12];
+    row('出力（9 V 入力）', w.Vout, vo9, 'V', Math.abs(vo9/w.Vout-1)<0.10, '±10%');
+    row('出力（12 V 入力）', w.Vout, vo12, 'V', Math.abs(vo12/w.Vout-1)<0.10, '±10%', '入力が 3 V 動いても出力は '+fmt((vo12-vo9)*1000)+' mV しか動かない');
+    row('ツェナー電流（9 V）', w.Iz[0]*1e3, -iz[k9]*1e3, 'mA', Math.abs(-iz[k9]/w.Iz[0]-1)<0.10, '±10%');
+    row('ツェナー電流（12 V）', w.Iz[1]*1e3, -iz[k12]*1e3, 'mA', Math.abs(-iz[k12]/w.Iz[1]-1)<0.10, '±10%');
+  }
+  if (st.id===2){
+    var vcc=series(res,'VCC'), b5=0, d5=1e9; vcc.forEach(function(q,k){ if (Math.abs(q-5)<d5){ d5=Math.abs(q-5); b5=k; } });
+    var ir=series(res,'I:R1')[b5], i1=series(res,'I:LED1')[b5], i2=series(res,'I:LED2')[b5];
+    row('I_ref（電源 5 V）', w.Iref*1e3, ir*1e3, 'mA', Math.abs(ir/w.Iref-1)<0.10, '±10%');
+    row('LED1（赤）の電流', w.Iout*1e3, i1*1e3, 'mA', Math.abs(i1/w.Iout-1)<0.10, '±10%');
+    row('LED2（緑）の電流', w.Iout*1e3, i2*1e3, 'mA', Math.abs(i2/w.Iout-1)<0.10, '±10%', '赤と緑で LED の電圧は '+fmt(lv(res,'LED1',b5))+' V と '+fmt(lv(res,'LED2',b5))+' V と違うが、電流は同じ。模型にアーリー効果を入れていないので2本はぴったり揃う（実物は数%ずれる）');
+  }
   return rows;
+  function lv(r, ref, k){ var ck=r.ck, e=ck.els.filter(function(q){ return q.ref===ref; })[0], V=function(n){ return n<0?0:r.rec.v[k][n]; }; return V(e.a)-V(ck.nodes['#'+ref]!==undefined ? ck.nodes['#'+ref] : e.b) + 0; }
   function fmt(v){ return String(Number(v.toPrecision(3))); }
 }
 function energyCheck(res){ var e=res.energy; return {src:e.src, used:e.diss+e.stored, err:(e.diss+e.stored-e.src)/e.src}; }
@@ -2445,13 +2474,13 @@ function drawScope(tsim){
   var cv=$('#cScope'), f=fitCanvas(cv), ctx=cv.getContext('2d'), R=J.STAGES[SIMV.si].run, res=SIMV.res;
   ctx.setTransform(f.d,0,0,f.d,0,0); ctx.clearRect(0,0,f.w,f.h);
   var win=R.scopeWin || Math.min(2, R.view[1]-R.view[0]), t0=Math.max(R.view[0], tsim-win), cols=['#5fd3c4','#ff7a5c','#ffcf5a'];
-  var ys=R.scope.map(function(sc){ return SIM.series(res, sc.p); }), lo=Infinity, hi=-Infinity;
+  var ys=R.scope.map(function(sc){ var y=SIM.series(res, sc.p); return sc.k ? y.map(function(v){ return v*sc.k; }) : y; }), lo=Infinity, hi=-Infinity, unit=(R.scope[0].unit||'V');
   ys.forEach(function(y){ SIM.window(res.rec.t,y,R.view[0],R.view[1]).forEach(function(v){ if (v<lo) lo=v; if (v>hi) hi=v; }); });
   var pad=(hi-lo)*0.08||1; lo-=pad; hi+=pad; var X=function(t){ return 30+(f.w-36)*(t-t0)/win; }, Y=function(v){ return 6+(f.h-22)*(1-(v-lo)/(hi-lo)); };
   ctx.strokeStyle='rgba(255,255,255,.12)'; ctx.lineWidth=1; [lo+pad, (lo+hi)/2, hi-pad].forEach(function(v){ ctx.beginPath(); ctx.moveTo(30,Y(v)); ctx.lineTo(f.w-6,Y(v)); ctx.stroke(); });
   if (lo<0 && hi>0){ ctx.strokeStyle='rgba(255,255,255,.3)'; ctx.beginPath(); ctx.moveTo(30,Y(0)); ctx.lineTo(f.w-6,Y(0)); ctx.stroke(); }
   ctx.fillStyle='#9fb3a8'; ctx.font='10px '+monoF(); ctx.textAlign='right'; ctx.textBaseline='middle';
-  ctx.fillText((hi-pad).toFixed(1),27,Y(hi-pad)); ctx.fillText((lo+pad).toFixed(1),27,Y(lo+pad));
+  ctx.fillText((hi-pad).toFixed(1),27,Y(hi-pad)); ctx.fillText((lo+pad).toFixed(1),27,Y(lo+pad)); ctx.textAlign='left'; ctx.fillText(unit,32,10);
   ys.forEach(function(y,i){ ctx.strokeStyle=cols[i]; ctx.lineWidth=1.6; ctx.beginPath(); var st0=false;
     for (var k=0;k<res.rec.t.length;k++){ var t=res.rec.t[k]; if (t<t0) continue; if (t>tsim) break; var px=X(t), py=Y(y[k]); if (st0) ctx.lineTo(px,py); else { ctx.moveTo(px,py); st0=true; } }
     ctx.stroke(); });
@@ -2584,7 +2613,7 @@ function demoHl(){ var p=qp('p'), h=qp('hl'), v=qp('v');
   else if (h){ var re=document.querySelector('#clWis .ref[data-ref="'+h+'"]'); setHl([h], re ? re.closest('p') : null, re); }
   else drawFig(); }
 function runDemo(dm){
-  if (dm==='simtime'){ var out={}; [1,9,3].forEach(function(id){ var t0=performance.now(), r=SIM.run(J.siById(id)); out['s'+id]={ms:Math.round(performance.now()-t0), err:r.err||null, ok: r.err?false:SIM.compare(J.siById(id),r).every(function(q){ return q.ok; })}; });
+  if (dm==='simtime'){ var out={}; [1,9,3,8,7,2].forEach(function(id){ var t0=performance.now(), r=SIM.run(J.siById(id)); out['s'+id]={ms:Math.round(performance.now()-t0), err:r.err||null, ok: r.err?false:SIM.compare(J.siById(id),r).every(function(q){ return q.ok; })}; });
     document.documentElement.setAttribute('data-simtime', JSON.stringify(out)); return; }
   if (dm==='exclick'){ var before=lsGet(LS_KEY); showStart(); document.querySelectorAll('.stg .exb')[10].click(); var r=document.querySelector('#clWis .ref'); r.click(); $('#cFig').click();
     document.documentElement.setAttribute('data-ex', JSON.stringify({explain:$('#ovClear').classList.contains('explain'), shown:!$('#ovClear').classList.contains('hidden'), hl:Object.keys(FIG.hl), refOn:document.querySelectorAll('#clWis .ref.on').length, big:$('#fig').classList.contains('big'), stage:$('#clStage').textContent, saveUnchanged: lsGet(LS_KEY)===before, gameStarted: !!S.started })); return; }
