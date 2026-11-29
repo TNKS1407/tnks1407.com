@@ -1346,7 +1346,7 @@ function wisdom(si){
   if (st.id===2){
     var VBE=0.65, Iref=(st.vcc-VBE)/P.R1.v, beta=200, Iout=Iref/(1+3/beta), dv=2.5e-3, mis=Math.exp(dv/VT)-1;
     return { Iref:Iref, Iout:Iout, mis:mis, lines:[
-      '<span class="eq">I_ref = (V_CC − V_BE)/R1 ≈ (' + st.vcc + ' − ' + VBE + ' V)/' + fmtR(P.R1.v) + ' ≈ ' + fmtNum(Iref*1e3) + ' mA</span>（V_BE ≈ 0.65 V と置いた）。足をつないだ Q1 が「その電流が流れる V_BE」を作り、同じ V_BE を Q2・Q3 に配る。同じ V_BE なら同じ電流──抵抗1本で決めた電流が写る。',
+      '<span class="eq">I_ref = (V_CC − V_BE)/R1 ≈ (' + st.vcc + ' − ' + VBE + ' V)/' + fmtR(P.R1.v) + ' ≈ ' + fmtNum(Iref*1e3) + ' mA</span>（V_BE ≈ 0.65 V と置いた）。コレクタとベースをつないだ Q1（ダイオード接続）が「その電流が流れる V_BE」を作り、同じ V_BE を Q2・Q3 に配る。同じ V_BE なら同じ電流──抵抗1本で決めた電流が写る。',
       '赤と緑で LED の電圧が違っても、どちらにも ≈ ' + fmtNum(Iout*1e3) + ' mA（ベース電流3本ぶん引いて I_ref/(1+3/β)、β=' + beta + '）。トランジスタが飽和しない限り、負荷の電圧に関係なく電流が決まる。',
       'ただしバラの部品では V_BE の個体差が効く：<span class="eq">e^(ΔV/V_T)</span> で 2.5 mV ずれると電流は約 ' + Math.round(mis*100) + '% ずれる。同じチップに並んだトランジスタが揃う IC の中でこそ、本領を発揮する。'] };
   }
@@ -1362,20 +1362,25 @@ function wisdom(si){
     var Vcc=st.vcc, VBE=0.65, Rt=P.R1.v*P.R2.v/(P.R1.v+P.R2.v), Vt=Vcc*P.R2.v/(P.R1.v+P.R2.v), Re=P.R4.v, Rc=P.R3.v;
     var op=function(b){ var IE=(Vt-VBE)/(Re+Rt/(b+1)), IC=IE*b/(b+1), VB=Vt-Rt*IE/(b+1), VE=IE*Re, VC=Vcc-IC*Rc; return {IE:IE, IC:IC, VB:VB, VE:VE, VC:VC, VCE:VC-VE}; };
     var o=op(200), lo=op(100), hi=op(400), re=VT/o.IE, gB=Rc/re, gN=Rc/Re, gN2=Rc/(Re+re);
-    return { op:o, lo:lo, hi:hi, re:re, gainBypass:gB, gainNoBypass:gN, gainNoBypassExact:gN2,
+    // C3 の効きは周波数しだい：Re ∥ (1/jωC3) を r_e に足した大きさで割る（2026-11-29 査読で指摘）
+    var gAt=function(fq){ var X=1/(2*Math.PI*fq*P.C3.v), d=Re*Re+X*X, a=re+Re*X*X/d, b=-Re*Re*X/d; return Rc/Math.sqrt(a*a+b*b); },
+        X1k=1/(2*Math.PI*1000*P.C3.v), g100=gAt(100), g1k=gAt(1000);
+    return { op:o, lo:lo, hi:hi, re:re, gainBypass:gB, gainNoBypass:gN, gainNoBypassExact:gN2, gain100:g100, gain1k:g1k,
       dc:{VCC:Vcc, GND:0, IN:0, OUT:0, B:o.VB, E:o.VE, C:o.VC}, lines:[
       '<span class="eq">V_B ≈ ' + fmtNum(o.VB) + ' V、V_E = V_B − V_BE ≈ ' + fmtNum(o.VE) + ' V、I_E = V_E/R4 ≈ ' + fmtNum(o.IE*1e3) + ' mA、V_C ≈ ' + fmtNum(o.VC) + ' V、V_CE ≈ ' + fmtNum(o.VCE) + ' V</span>（V_BE ≈ 0.65 V、hFE = 200 と置き、ベース電流が分圧から借りるぶんも入れた）。',
       '分圧でベース電圧を決め、R4（エミッタ抵抗）がそれを電流に変える。hFE が 100 でも 400 でも I_E は ' + fmtNum(lo.IE*1e3) + '〜' + fmtNum(hi.IE*1e3) + ' mA──hFE がばらついても動作点が動かない（電流帰還バイアス）。',
-      '<span class="eq">C3 あり：利得 ≈ R3/r_e = ' + fmtR(Rc) + '/' + fmtNum(re) + 'Ω ≈ ' + fmtNum(gB) + ' 倍</span>（r_e = V_T/I_E、V_T ≈ 25.9 mV）。<span class="eq">C3 なし：≈ R3/R4 = ' + fmtNum(gN) + ' 倍</span>（r_e を足すと ' + fmtNum(gN2) + '）。C3 で交流だけ R4 を消すと、直流の安定はそのままに利得が跳ね上がる。'] };
+      '<span class="eq">C3 あり：利得 ≈ R3/r_e = ' + fmtR(Rc) + '/' + fmtNum(re) + 'Ω ≈ ' + fmtNum(gB) + ' 倍</span>（r_e = V_T/I_E、V_T ≈ 25.9 mV）。<span class="eq">C3 なし：≈ R3/R4 = ' + fmtNum(gN) + ' 倍</span>（r_e を足すと ' + fmtNum(gN2) + '）。C3 で交流だけ R4 を消すと、直流の安定はそのままに利得が跳ね上がる。',
+      'ただし「C3 あり」の ' + fmtNum(gB) + ' 倍は、C3 のインピーダンスが r_e より十分小さい周波数での値（' + fmtC(P.C3.v) + ' は 1 kHz で ≈ ' + fmtNum(X1k) + ' Ω、利得 ≈ ' + fmtNum(g1k) + ' 倍。100 Hz では ≈ ' + fmtNum(g100) + ' 倍に下がる）。出力は入力と逆向き（反転）に振れる。'] };
   }
   if (st.id===5){
     var VBE=0.65, beta=200, Rc=P.R1.v, Rb=P.R3.v, Re=P.R5.v;
     var It=(0-VBE-st.vn)/(Re+Rb/(2*(beta+1))), IC=It/2*beta/(beta+1), VC=st.vp-IC*Rc, VE=-VBE-It/2/(beta+1)*Rb, gm=IC/VT,
+        IB=It/2/(beta+1), VB=-IB*Rb,
         Ad=gm*Rc, As=Ad/2, Acm=Rc/(2*Re), cmrr=As/Acm;
     return { It:It, IC:IC, VC:VC, VE:VE, VCE:VC-VE, gm:gm, Adiff:Ad, Asingle:As, Acm:Acm, cmrr:cmrr, lines:[
-      '<span class="eq">テール電流 I = (0 − V_BE − (' + st.vn + ' V))/R5 ≈ ' + fmtNum(It*1e3) + ' mA</span>、1本あたり ≈ ' + fmtNum(IC*1e3) + ' mA、V_C ≈ ' + fmtNum(VC) + ' V（V_BE ≈ 0.65 V、hFE = 200 と置いた）。',
+      '<span class="eq">テール電流 I = (V_B − V_BE − (' + st.vn + ' V))/R5 ≈ ' + fmtNum(It*1e3) + ' mA</span>、1本あたり ≈ ' + fmtNum(IC*1e3) + ' mA、V_C ≈ ' + fmtNum(VC) + ' V（V_BE ≈ 0.65 V、hFE = 200 と置いた）。V_B は 0 V ではなく ≈ ' + fmtNum(VB) + ' V：ベース電流 ≈ ' + fmtNum(IB*1e6) + ' µA が R3・R4（' + fmtR(Rb) + '）で作る降下。',
       '<span class="eq">g_m = I_C/V_T ≈ ' + fmtNum(gm*1e3) + ' mS</span>。差の入力 → 2本の出力の差：利得 g_m·Rc ≈ ' + fmtNum(Ad) + ' 倍。片方の出力だけ見るとその半分 ≈ ' + fmtNum(As) + ' 倍。',
-      '<span class="eq">同相の利得 ≈ Rc/(2·R5) = ' + fmtNum(Acm) + ' 倍</span>。2本で1つの電流を分け合うので、両方に同じだけ入れても分け前は変わらない──同相は消え、差だけが出る（片側で比 ≈ ' + fmtNum(cmrr) + ' 倍）。'] };
+      '<span class="eq">同相の利得 ≈ Rc/(2·R5) = ' + fmtNum(Acm) + ' 倍</span>。2本で1つの電流を分け合うので、両方に同じだけ入れても分け方（半々）は変わらない。R5 は抵抗なので合計の電流は少し動き、片側の出力には同相が ' + fmtNum(Acm) + ' 倍残るが、差の ' + fmtNum(As) + ' 倍に比べれば小さい（片側で比 ≈ ' + fmtNum(cmrr) + ' 倍）。2本の出力の差を取れば、その残りも打ち消し合う。'] };
   }
   if (st.id===6){
     var Vcc=st.vcc, VBE=0.65, beta=200, Vled=2.0, Rc1=P.R1.v, Ra=P.R2.v, Rb=P.R3.v, Re=P.R4.v, Rl=P.R5.v;
@@ -1418,7 +1423,7 @@ function wisdom(si){
     var L=P.L1.v*1e-6, C1=P.C1.v, C2=P.C2.v, Cs=C1*C2/(C1+C2), f=1/(2*Math.PI*Math.sqrt(L*Cs));
     var VBE=0.65, beta=200, Rt=P.R1.v*P.R2.v/(P.R1.v+P.R2.v), Vt=st.vcc*P.R2.v/(P.R1.v+P.R2.v), IE=(Vt-VBE)/(P.R3.v+Rt/(beta+1)), fb=C1/(C1+C2);
     return { f:f, Cs:Cs, IE:IE, VE:IE*P.R3.v, fb:fb, lines:[
-      '<span class="eq">f = 1/(2π√(L·C1C2/(C1+C2))) = 1/(2π√(' + fmtL(P.L1.v) + ' × ' + fmtNum(Cs*1e12) + ' pF)) ≈ ' + fmtNum(f/1e3) + ' kHz</span>（C1 と C2 の直列 ≈ ' + fmtNum(Cs*1e12) + ' pF）。中波 AM 放送帯（531〜1602 kHz）のまん中あたり。',
+      '<span class="eq">f = 1/(2π√(L·C1C2/(C1+C2))) = 1/(2π√(' + fmtL(P.L1.v) + ' × ' + fmtNum(Cs*1e12) + ' pF)) ≈ ' + fmtNum(f/1e3) + ' kHz</span>（C1 と C2 の直列 ≈ ' + fmtNum(Cs*1e12) + ' pF）。中波 AM 放送帯（531〜1602 kHz）のまん中あたり（周波数を対数で見た中央 ≈ 922 kHz の近く。ラジオの目盛りもこの見え方）。',
       'コンデンサ2個で電圧を分けて帰還する：コレクタの振れのうち C1/(C1+C2) ≈ ' + Math.round(fb*100) + '% がエミッタへ戻る。ベースは C3 で交流的に接地（ベース接地）、直流は分圧で I_E ≈ ' + fmtNum(IE*1e3) + ' mA（V_BE ≈ 0.65 V、hFE = 200）。トランジスタの容量や配線のぶん、実物の周波数は少しずれる。',
       'RF 屋の確かめ方：近くの AM ラジオを ' + Math.round(f/1e4)*10 + ' kHz あたりに回すと、無変調の搬送波で「サー」がスッと静かになる（局に重なればピーとビート）。アンテナは付けないでおこう。'] };
   }
@@ -1433,7 +1438,7 @@ function wisdom(si){
     var V=st.vcc, Lp=st.lp, C=P.C1.v, f=1/(2*Math.PI*Math.sqrt(Lp*C)), Vpk=Math.PI*V, Ires=Vpk/(2*Math.PI*f*Lp), Iin=st.pout/V,
         Pg=V*V/P.R1.v*0.5, VDSS=55, VGSmax=20;
     return { f:f, Vpk:Vpk, Ires:Ires, Iin:Iin, Pgate:Pg, VDSS:VDSS, VGSmax:VGSmax, Vgs:Math.min(V, P.ZD1.vz), lines:[
-      '片方のドレインが下がると、たすき掛けのダイオード（D1・D2）が相手のゲートを引き下ろして止める（ゲートは ZD1・ZD2 で 12 V に抑える）。共振が電圧をゼロまで戻したところで役が入れ替わる──ゼロ電圧スイッチング。だからダイオードは速い UF4007（遅い 1N4007 はよくある間違い）。',
+      '片方のドレインが下がると、たすき掛けのダイオード（D1・D2）が相手のゲートを引き下ろして止める（ゲートを ON にするのは R1・R2 の引き上げ、OFF にするのはダイオード。ZD1・ZD2 はゲートを 12 V に抑える番人で、電源 12 V ではほぼ出番が無く、電源を上げたときにゲートを守る）。共振が電圧をゼロまで戻したところで役が入れ替わる──ゼロ電圧スイッチング。だからダイオードは速い UF4007（遅い 1N4007 はよくある間違い）。',
       '<span class="eq">f = 1/(2π√(L_p·C1)) = 1/(2π√(' + fmtL(Lp*1e6) + ' × ' + fmtC(C) + ')) ≈ ' + fmtNum(f/1e3) + ' kHz</span>（L_p は一次コイル 5T+5T 全体のインダクタンス。' + fmtL(Lp*1e6) + ' は仮の値で、実物はコアと巻き方で変わる）。<span class="eq">ドレインのピーク ≈ π × ' + V + ' V ≈ ' + fmtNum(Vpk) + ' V</span>、IRFZ44N の耐圧 ' + VDSS + ' V に収まる。',
       '太い銅が大電流の通り道。共振ループは小さく太く（ループを回る電流 ≈ πV/(2πf·L_p) ≈ ' + fmtNum(Ires) + ' A、電源側は仮に ' + st.pout + ' W 取り出して ≈ ' + fmtNum(Iin) + ' A）。',
       '実物は二次側に高電圧が出て、MOSFET とチョークは大電流で熱くなる。組むなら放熱と、出力に触れない置き方を先に。'] };
