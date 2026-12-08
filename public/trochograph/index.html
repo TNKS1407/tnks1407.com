@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,nofollow">
+<title>トロコグラフ ── 回る紙と回るペンで描く</title>
+<style>
+  :root{
+    --bg:#f5f2ec;--surface:#faf8f4;--card:#fff;--border:#e3dbd0;
+    --teal:#3c7876;--red:#c2543d;--amber:#c9761f;
+    --text:#1d1b17;--muted:#7d7568;--faint:#aaa49b;
+    --sans:'Zen Kaku Gothic New','Hiragino Sans','Yu Gothic UI','Meiryo',system-ui,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,'Cascadia Mono',Consolas,Menlo,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html{height:100%;max-width:100%;overflow-x:hidden;}
+  body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100%;line-height:1.6;overflow-x:hidden;
+    background-image:radial-gradient(circle at 1px 1px,#e9e4da 1px,transparent 0);background-size:22px 22px;}
+  .wrap{max-width:1000px;margin:0 auto;padding:24px 18px 56px;}
+  header{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px;flex-wrap:wrap;}
+  .brand{font-weight:700;font-size:25px;line-height:1.1;color:var(--text);}
+  .brand .a{color:var(--teal);}
+  .tag{font-size:12px;color:var(--muted);padding-bottom:3px;}
+  .back{margin-left:auto;font-size:12px;color:var(--muted);font-family:var(--mono);text-decoration:none;white-space:nowrap;}
+  .back:hover{color:var(--teal);}
+  .lead{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:15px 18px;margin-bottom:18px;
+    font-size:13px;color:#3a3a36;line-height:1.78;box-shadow:0 6px 20px -16px rgba(20,40,40,.4);}
+  .lead p{margin:0 0 .55rem;} .lead p:last-child{margin-bottom:0;}
+  .lead b{color:var(--text);}
+  .card-tool{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;
+    box-shadow:0 6px 20px -16px rgba(20,40,40,.4);}
+  #stage{position:relative;height:clamp(320px,60vh,540px);min-height:240px;width:100%;overflow:hidden;background:var(--surface);}
+  canvas{display:block;width:100%;height:100%;max-width:100%;touch-action:none;}
+  #info{background:var(--surface);border-top:1px solid var(--border);padding:.5rem .75rem;font-family:var(--mono);
+    font-size:.74rem;color:var(--muted);line-height:1.75;overflow-wrap:anywhere;min-width:0;}
+  #info b{color:var(--text);font-weight:600;}
+  #info .ok{color:var(--teal);font-weight:700;}
+  #info .warn{color:var(--red);font-weight:700;}
+  #info span.it{margin-right:1rem;white-space:nowrap;display:inline-block;}
+  .ctrl{background:var(--surface);border-top:1px solid var(--border);padding:.6rem .75rem;display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;min-width:0;}
+  .row{display:flex;align-items:center;gap:.45rem;font-size:.78rem;color:var(--muted);flex:1 1 210px;min-width:0;}
+  .row label{font-weight:700;color:var(--text);white-space:nowrap;min-width:6.4em;}
+  .row .v{font-family:var(--mono);font-size:.74rem;color:var(--teal);font-weight:600;min-width:4.6em;text-align:right;white-space:nowrap;}
+  input[type=range]{flex:1 1 80px;min-width:70px;accent-color:var(--teal);}
+  .btns{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;flex:1 1 100%;}
+  .btns .lbl{font-size:.72rem;color:var(--muted);margin-right:.1rem;}
+  button{font:inherit;font-size:.76rem;font-weight:700;color:var(--text);background:var(--card);
+    border:1px solid var(--border);border-radius:8px;padding:.32rem .7rem;cursor:pointer;touch-action:manipulation;}
+  button:hover{border-color:var(--teal);}
+  button.on{background:var(--teal);color:#fff;border-color:var(--teal);}
+  button.chip{font-family:var(--mono);font-weight:600;padding:.25rem .55rem;}
+  .notes{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 18px;margin-top:18px;font-size:12.5px;color:#3a3a36;line-height:1.8;}
+  .notes summary{cursor:pointer;font-weight:700;color:var(--text);}
+  .notes p{margin:.5rem 0 0;}
+  .notes code{font-family:var(--mono);font-size:.92em;color:var(--teal);}
+  footer{text-align:center;color:var(--faint);font-size:11px;font-family:var(--mono);margin-top:14px;}
+  /* iframe 埋め込み時：枠を消して全画面アプリに戻す */
+  body.embed{height:100%;display:flex;flex-direction:column;overflow:hidden;background-image:none;}
+  body.embed .wrap{max-width:none;margin:0;padding:0;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;}
+  body.embed header,body.embed .lead,body.embed .notes,body.embed footer{display:none;}
+  body.embed .card-tool{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border:none;border-radius:0;box-shadow:none;overflow-y:auto;}
+  body.embed #stage{flex:1 1 auto;height:auto;min-height:220px;}
+  @media (max-width:640px){
+    .wrap{padding:16px 10px 40px;}
+    .brand{font-size:21px;}
+    #stage{height:min(176vw,760px);}
+    .row{flex:1 1 100%;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">トロコ<span class="a">グラフ</span></div>
+    <div class="tag">回る紙の上で、回るペン ── 2 つの回転数の比だけで模様が決まる</div>
+    <a class="back" href="/">← tnks1407</a>
+  </header>
+  <div class="lead">
+    <p>丸いテーブル（紙）が角速度 <b>ω₁</b> で回り、その上に頭上の<b>クランク</b>（回転する腕）がペンを下ろしている。クランクは角速度 <b>ω₂</b> で回る。机から見ると、ペンは小さな円をなぞっているだけ。でも紙が下で回っているので、紙の上には花のような曲線（<b>トロコイド</b>：回る円に乗った点の軌跡）が残る。</p>
+    <p>歯車は使っていない。モータ 2 つの回転数をソフトで決めるので、比 <b>ω₂ : ω₁ = p : q</b> は好きに選べる。7 : 3 にしたら、テーブルは何周で元の線に戻るだろう。花びらは何回対称になるだろう。比を 1 つだけ変えて、確かめてみて。</p>
+  </div>
+
+  <div class="card-tool">
+    <div id="stage"><canvas id="cv"></canvas></div>
+    <div id="info"></div>
+    <div class="ctrl">
+      <div class="row"><label>クランク ω₂ = p</label><input type="range" id="p" min="-9" max="12" step="1" value="7"><span class="v" id="pV"></span></div>
+      <div class="row"><label>テーブル ω₁ = q</label><input type="range" id="q" min="1" max="12" step="1" value="3"><span class="v" id="qV"></span></div>
+      <div class="row"><label>比を少しずらす ε</label><input type="range" id="e" min="-0.03" max="0.03" step="0.0005" value="0"><span class="v" id="eV"></span></div>
+      <div class="row"><label>クランク長 r</label><input type="range" id="r" min="5" max="60" step="1" value="45"><span class="v" id="rV"></span></div>
+      <div class="row"><label>軸間距離 d</label><input type="range" id="d" min="0" max="80" step="1" value="40"><span class="v" id="dV"></span></div>
+      <div class="row"><label>テーブル半径 R</label><input type="range" id="R" min="40" max="120" step="1" value="85"><span class="v" id="RV"></span></div>
+      <div class="row"><label>速さ</label><input type="range" id="spd" min="0.25" max="8" step="0.25" value="1.5"><span class="v" id="spdV"></span></div>
+      <div class="btns">
+        <button id="play" class="on">⏸ 一時停止</button>
+        <button id="restart">描き直す</button>
+        <button id="instant">一気に描く</button>
+        <span class="lbl">　比の例</span>
+        <button class="chip" data-pq="7,3">7:3</button>
+        <button class="chip" data-pq="5,2">5:2</button>
+        <button class="chip" data-pq="4,1">4:1</button>
+        <button class="chip" data-pq="-2,1">−2:1</button>
+        <button class="chip" data-pq="11,6">11:6</button>
+        <button class="chip" data-pq="3,3">3:3</button>
+      </div>
+    </div>
+  </div>
+
+  <details class="notes">
+    <summary>答え合わせ ── なぜ q 周で閉じて、p 回対称になるのか</summary>
+    <p>クランク軸はテーブル中心から距離 d の所に固定。机から見たペンの位置を複素数で書くと <code>d + r·e^(iω₂t)</code>。紙はテーブルと一緒に <code>ω₁t</code> 回っているので、紙の上の位置はそれを <code>−ω₁t</code> だけ回し戻したもの：</p>
+    <p><code>z(t) = d·e^(−iω₁t) + r·e^(i(ω₂−ω₁)t)</code></p>
+    <p>右の「紙から見る」に出ている灰色と橙の 2 本の矢印が、この 2 つの項そのもの。灰色（長さ d）は紙から見るとクランク軸が逆向きに回る動き、橙（長さ r）はその先でペンが回る動き。円の上に円を乗せた「周転円」になっている。</p>
+    <p><b>閉じる周回数</b>：ω₂/ω₁ = p/q（既約）とする。第 1 項は ω₁t が 2π の倍数で戻る。第 2 項は (ω₂−ω₁)t = ω₁t·(p−q)/q が 2π の倍数で戻る。両方そろうのは、テーブルの周回数 m に対して m(p−q)/q が整数になる時。p と q が互いに素なら p−q と q も互いに素なので、最小の m は <b>q</b>。だから q 周で閉じる。</p>
+    <p><b>対称性</b>：時刻を Δ = 2π/ω₂ だけ進めると、第 2 項は <code>e^(i(ω₂−ω₁)Δ) = e^(−iω₁Δ)</code> となり、第 1 項と同じだけ回る。つまり曲線全体が角度 <code>−2π·q/p</code> だけ回った形に重なる。q と p が互いに素なら、これを繰り返すと 2π/|p| 刻みの回転が全部出てくるので、<b>|p| 回対称</b>。</p>
+    <p><b>ずらし ε</b>：比が p/q からほんの少しずれると、q 周たっても第 2 項の位相が 360°×q·ε だけ合わない。同じ形が少しずつずれて重なり、閉じない（無理数の比なら永遠に閉じない）。</p>
+    <p>実機（このウィジェットの元になった描画機）では d = 40 mm（34〜46 mm で調整可）、クランク穴 r = 15/25/35/45 mm、紙の半径 85 mm。ペンが紙からはみ出す部分は赤い細線で示す（実機では空振り）。</p>
+  </details>
+  <footer>tnks1407 — じっくり遊ぶ</footer>
+</div>
+
+<script>
+if(window.self!==window.top)document.body.classList.add('embed');
+(function(){
+  'use strict';
+  var $=function(id){ return document.getElementById(id); };
+  var cv=$('cv'), ctx=cv.getContext('2d');
+  var TEAL='#3c7876', RED='#c2543d', AMBER='#c9761f', INK='#1d1b17', MUT='#7d7568', FAINT='#aaa49b';
+  var MONO=getComputedStyle(document.documentElement).getPropertyValue('--mono')||'monospace';
+  var SANS=getComputedStyle(document.documentElement).getPropertyValue('--sans')||'sans-serif';
+  var el={p:$('p'),q:$('q'),e:$('e'),r:$('r'),d:$('d'),R:$('R'),spd:$('spd')};
+  var P={};             // 現在のつまみの値
+  var t=0;              // テーブル角（rad）＝ω₁t。ω₁=1 に正規化
+  var tInk=0;           // どこまで紙にインクを置いたか
+  var playing=true, last=null;
+  var W=0,H=0,DPR=1, L={};   // レイアウト
+  var inkOn=document.createElement('canvas'), inkOff=document.createElement('canvas');
+  var cOn=inkOn.getContext('2d'), cOff=inkOff.getContext('2d');
+  var MAX_TURNS_OPEN=40;   // 閉じない時、インクを置くのはここまで
+
+  function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ var c=a%b; a=b; b=c; } return a; }
+  function readParams(){
+    P.p=+el.p.value; P.q=+el.q.value; P.e=+el.e.value; P.r=+el.r.value; P.d=+el.d.value; P.R=+el.R.value; P.spd=+el.spd.value;
+    var g=gcd(P.p,P.q)||1; P.pp=P.p/g; P.qq=P.q/g;
+    P.k=P.p/P.q+P.e;                    // ω₂/ω₁
+    P.closes=(P.e===0);
+    P.tEnd=P.closes ? 2*Math.PI*P.qq : 2*Math.PI*MAX_TURNS_OPEN;
+    $('pV').textContent=(P.p>0?'+':'')+P.p; $('qV').textContent=String(P.q);
+    $('eV').textContent=(P.e>0?'+':P.e<0?'−':'±')+Math.abs(P.e).toFixed(4);
+    $('rV').textContent=P.r+' mm'; $('dV').textContent=P.d+' mm'; $('RV').textContent=P.R+' mm';
+    $('spdV').textContent='×'+P.spd.toFixed(2).replace(/0$/,'');
+    var b=document.querySelectorAll('button[data-pq]');
+    for(var i=0;i<b.length;i++){ var a=b[i].dataset.pq.split(',').map(Number); b[i].classList.toggle('on', a[0]===P.p&&a[1]===P.q&&P.e===0); }
+  }
+  // 紙の座標でのペン位置 z(t) = d e^{-it} + r e^{i(k-1)t}
+  function paper(tt){ var a=(P.k-1)*tt; return [P.d*Math.cos(tt)+P.r*Math.cos(a), -P.d*Math.sin(tt)+P.r*Math.sin(a)]; }
+  // 机（世界）でのペン位置 = (d,0) + r e^{ikt}
+  function world(tt){ var a=P.k*tt; return [P.d+P.r*Math.cos(a), P.r*Math.sin(a)]; }
+  function stepFor(){ return Math.min(0.012, 0.012/Math.max(1e-9,Math.abs(P.k-1)), 0.012/Math.max(1e-9,Math.abs(P.k))); }
+
+  // ---------- レイアウト ----------
+  function layout(){
+    var r=cv.getBoundingClientRect(); DPR=Math.min(window.devicePixelRatio||1,2);
+    W=Math.max(50,Math.round(r.width)); H=Math.max(50,Math.round(r.height));
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    var side = W/H >= 1.15;
+    var pad=10, title=22;
+    if(side){ var pw=(W-pad*3)/2, ph=H-pad*2; L.a={x:pad,y:pad,w:pw,h:ph}; L.b={x:pad*2+pw,y:pad,w:pw,h:ph}; }
+    else { var pw2=W-pad*2, ph2=(H-pad*3)/2; L.a={x:pad,y:pad,w:pw2,h:ph2}; L.b={x:pad,y:pad*2+ph2,w:pw2,h:ph2}; }
+    [L.a,L.b].forEach(function(b){ b.cx=b.x+b.w/2; b.cy=b.y+title+(b.h-title)/2; b.half=Math.min(b.w,b.h-title)/2-6; });
+    rescale();
+  }
+  function rescale(){
+    // 両方の窓で同じ縮尺：テーブル半径と、ペンが届く最遠点の大きい方が入るように
+    var ext=Math.max(P.R, P.d+P.r, 10)*1.04;
+    L.ext=ext; L.s=Math.min(L.a.half,L.b.half)/ext;     // px / mm（CSS px）
+    var px=Math.ceil(2*ext*L.s*DPR)+4;
+    inkOn.width=inkOn.height=px; inkOff.width=inkOff.height=px;
+    L.inkPx=px; redrawInk();
+  }
+  // ---------- インク（紙の座標に固定した画像） ----------
+  function inkXY(z){ var c=L.inkPx/2, k=L.s*DPR; return [c+z[0]*k, c-z[1]*k]; }
+  function inkStyle(c,on){ c.lineCap='round'; c.lineJoin='round'; c.lineWidth=Math.max(1,1.5*DPR); c.strokeStyle=on?TEAL:'rgba(194,84,61,.45)'; }
+  function inkRange(t0,t1){
+    if(t1<=t0) return;
+    var dt=stepFor(), n=Math.max(1,Math.ceil((t1-t0)/dt)), R2=P.R*P.R;
+    inkStyle(cOn,true); inkStyle(cOff,false);
+    var prev=paper(t0), pOn=null, pOff=null;
+    cOn.beginPath(); cOff.beginPath();
+    for(var i=1;i<=n;i++){
+      var tt=t0+(t1-t0)*i/n, z=paper(tt), mx=(z[0]+prev[0])/2, my=(z[1]+prev[1])/2, on=(mx*mx+my*my)<=R2;
+      var a=inkXY(prev), b=inkXY(z);
+      if(on){ cOn.moveTo(a[0],a[1]); cOn.lineTo(b[0],b[1]); } else { cOff.moveTo(a[0],a[1]); cOff.lineTo(b[0],b[1]); }
+      prev=z;
+    }
+    cOn.stroke(); cOff.stroke();
+  }
+  function redrawInk(){ cOn.clearRect(0,0,inkOn.width,inkOn.height); cOff.clearRect(0,0,inkOff.width,inkOff.height); var upto=Math.min(t,P.tEnd); inkRange(0,upto); tInk=upto; }
+
+  // ---------- 描画 ----------
+  function X(b,x){ return b.cx+x*L.s; } function Y(b,y){ return b.cy-y*L.s; }
+  function panelFrame(b,title,sub){
+    ctx.fillStyle='#fff'; ctx.strokeStyle='#e3dbd0'; ctx.lineWidth=1;
+    roundRect(b.x,b.y,b.w,b.h,10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle=INK; ctx.font='700 12px '+SANS; ctx.textBaseline='top'; ctx.textAlign='left';
+    ctx.fillText(title,b.x+10,b.y+7);
+    ctx.fillStyle=MUT; ctx.font='11px '+SANS; var tw=ctx.measureText(title).width;
+    if(b.w>300) ctx.fillText(sub,b.x+10+tw+10,b.y+8);
+  }
+  function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+  function circle(x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,2*Math.PI); }
+  function arrow(x0,y0,x1,y1,col,lw){
+    ctx.strokeStyle=col; ctx.fillStyle=col; ctx.lineWidth=lw; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+    var a=Math.atan2(y1-y0,x1-x0), h=7; if(Math.hypot(x1-x0,y1-y0)<h*1.5) return;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x1-h*Math.cos(a-0.4),y1-h*Math.sin(a-0.4)); ctx.lineTo(x1-h*Math.cos(a+0.4),y1-h*Math.sin(a+0.4)); ctx.closePath(); ctx.fill();
+  }
+  function penDot(x,y,off){ circle(x,y,5.5); ctx.fillStyle=off?'#fff':RED; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle=off?RED:'#fff'; ctx.stroke(); }
+
+  function draw(){
+    ctx.setTransform(DPR,0,0,DPR,0,0); ctx.clearRect(0,0,W,H);
+    var zW=world(t), zP=paper(t), off=(zP[0]*zP[0]+zP[1]*zP[1])>P.R*P.R;
+    // ----- 左：机から見る（世界の座標。紙が回る） -----
+    var a=L.a; panelFrame(a,'机から見る','紙が回り、ペンは円をなぞるだけ');
+    ctx.save(); roundRect(a.x,a.y,a.w,a.h,10); ctx.clip();
+    // テーブル（紙）
+    circle(X(a,0),Y(a,0),P.R*L.s); ctx.fillStyle='#fffdf8'; ctx.fill(); ctx.lineWidth=1.4; ctx.strokeStyle='#d8cfc1'; ctx.stroke();
+    // 回っている印：縁の目盛り＋三角の切り欠き
+    ctx.strokeStyle='#d8cfc1'; ctx.lineWidth=1;
+    for(var i=0;i<24;i++){ var g=t+i*Math.PI/12, r0=P.R*L.s*(i%6===0?0.9:0.95), r1=P.R*L.s;
+      ctx.beginPath(); ctx.moveTo(X(a,0)+r0*Math.cos(g),Y(a,0)-r0*Math.sin(g)); ctx.lineTo(X(a,0)+r1*Math.cos(g),Y(a,0)-r1*Math.sin(g)); ctx.stroke(); }
+    var gx=X(a,0)+P.R*L.s*Math.cos(t), gy=Y(a,0)-P.R*L.s*Math.sin(t);
+    ctx.fillStyle=AMBER; ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx-9*Math.cos(t-0.12),gy+9*Math.sin(t-0.12)); ctx.lineTo(gx-9*Math.cos(t+0.12),gy+9*Math.sin(t+0.12)); ctx.closePath(); ctx.fill();
+    // インク（紙と一緒に回す）
+    ctx.save(); ctx.translate(X(a,0),Y(a,0)); ctx.rotate(-t); ctx.drawImage(inkOn,-L.inkPx/DPR/2,-L.inkPx/DPR/2,L.inkPx/DPR,L.inkPx/DPR); ctx.restore();
+    circle(X(a,0),Y(a,0),2.5); ctx.fillStyle=FAINT; ctx.fill();
+    // ペンが机の上でなぞる円
+    ctx.setLineDash([4,4]); circle(X(a,P.d),Y(a,0),P.r*L.s); ctx.strokeStyle='rgba(201,118,31,.45)'; ctx.lineWidth=1; ctx.stroke(); ctx.setLineDash([]);
+    // クランク
+    ctx.strokeStyle=AMBER; ctx.lineWidth=6; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(X(a,P.d),Y(a,0)); ctx.lineTo(X(a,zW[0]),Y(a,zW[1])); ctx.stroke();
+    circle(X(a,P.d),Y(a,0),6); ctx.fillStyle='#69645b'; ctx.fill(); circle(X(a,P.d),Y(a,0),2.2); ctx.fillStyle='#fff'; ctx.fill();
+    penDot(X(a,zW[0]),Y(a,zW[1]),off);
+    ctx.restore();
+
+    // ----- 右：紙から見る（紙の座標。模様は止まって見える） -----
+    var b=L.b; panelFrame(b,'紙から見る','クランク軸も回って見える＝円の上の円');
+    ctx.save(); roundRect(b.x,b.y,b.w,b.h,10); ctx.clip();
+    circle(X(b,0),Y(b,0),P.R*L.s); ctx.fillStyle='#fffdf8'; ctx.fill(); ctx.lineWidth=1.4; ctx.strokeStyle='#d8cfc1'; ctx.stroke();
+    ctx.drawImage(inkOff,b.cx-L.inkPx/DPR/2,b.cy-L.inkPx/DPR/2,L.inkPx/DPR,L.inkPx/DPR);
+    ctx.drawImage(inkOn,b.cx-L.inkPx/DPR/2,b.cy-L.inkPx/DPR/2,L.inkPx/DPR,L.inkPx/DPR);
+    // クランク軸の通り道（紙から見ると半径 d の円を逆回り）
+    ctx.setLineDash([3,4]); circle(X(b,0),Y(b,0),P.d*L.s); ctx.strokeStyle='rgba(125,117,104,.4)'; ctx.lineWidth=1; ctx.stroke(); ctx.setLineDash([]);
+    var ax=P.d*Math.cos(t), ay=-P.d*Math.sin(t);
+    arrow(X(b,0),Y(b,0),X(b,ax),Y(b,ay),'rgba(105,100,91,.85)',2);
+    arrow(X(b,ax),Y(b,ay),X(b,zP[0]),Y(b,zP[1]),AMBER,2.4);
+    circle(X(b,ax),Y(b,ay),4); ctx.fillStyle='#69645b'; ctx.fill();
+    penDot(X(b,zP[0]),Y(b,zP[1]),off);
+    ctx.restore();
+    updateInfo(off);
+  }
+
+  var infoKey='';
+  function updateInfo(off){
+    var turns=t/(2*Math.PI), closed=P.closes && t>=P.tEnd-1e-9;
+    var s=[];
+    s.push('<span class="it">比 ω₂/ω₁ = <b>'+P.p+'/'+P.q+'</b>'+(P.e!==0?' '+(P.e>0?'+':'−')+' '+Math.abs(P.e).toFixed(4):'')+' = <b>'+P.k.toFixed(4)+'</b></span>');
+    s.push('<span class="it">テーブル <b>'+turns.toFixed(2)+'</b> 周</span>');
+    if(P.closes){
+      if(closed) s.push('<span class="it ok">閉じた ── テーブル '+P.qq+' 周で始点に戻った</span>');
+      else s.push('<span class="it">描画中…</span>');
+    } else {
+      s.push('<span class="it warn">閉じない ── '+P.qq+' 周ごとにクランク位相が '+(360*P.qq*P.e).toFixed(1)+'° ずれる</span>');
+      if(t>=P.tEnd) s.push('<span class="it">（インクは '+MAX_TURNS_OPEN+' 周で止めた）</span>');
+    }
+    var rmin=Math.abs(P.d-P.r), rmax=P.d+P.r;
+    s.push('<br><span class="it">中心からの距離 <b>'+rmin+'〜'+rmax+' mm</b></span>');
+    if(rmax>P.R) s.push('<span class="it warn">紙（R '+P.R+' mm）からはみ出す所は赤い細線</span>');
+    else s.push('<span class="it">紙の中に収まる</span>');
+    if(off) s.push('<span class="it warn">いまペンは紙の外</span>');
+    var h=s.join('');
+    if(h!==infoKey){ $('info').innerHTML=h; infoKey=h; }
+  }
+
+  // ---------- 時間を進める ----------
+  var BASE_RATE=0.8;   // テーブル rad/s（速さ×1）
+  function loop(ts){
+    if(playing){
+      if(last==null) last=ts;
+      var dt=Math.min((ts-last)/1000,0.05); last=ts;
+      t+=BASE_RATE*P.spd*dt;
+      var upto=Math.min(t,P.tEnd);
+      if(upto>tInk){ inkRange(tInk,upto); tInk=upto; }
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- 操作 ----------
+  function writeHash(){
+    var h='#p='+P.p+'&q='+P.q+'&e='+P.e+'&r='+P.r+'&d='+P.d+'&R='+P.R;
+    try{ history.replaceState(null,'',h); }catch(_){}
+  }
+  function readHash(){
+    var h=location.hash.replace(/^#/,''); if(!h) return;
+    h.split('&').forEach(function(kv){ var m=kv.split('='); if(el[m[0]]&&m[1]!==undefined&&isFinite(+m[1])) el[m[0]].value=m[1]; });
+  }
+  function restart(){ t=0; tInk=0; readParams(); rescale(); writeHash(); }
+  ['p','q','e','d','r','R'].forEach(function(k){ el[k].addEventListener('input', restart); });
+  el.spd.addEventListener('input', readParams);
+  $('play').onclick=function(){ playing=!playing; this.classList.toggle('on',playing); this.textContent=playing?'⏸ 一時停止':'▶ 再生'; last=null; };
+  $('restart').onclick=restart;
+  $('instant').onclick=function(){ t=P.tEnd; redrawInk(); };
+  var chips=document.querySelectorAll('button[data-pq]');
+  for(var i=0;i<chips.length;i++) chips[i].onclick=function(){ var a=this.dataset.pq.split(','); el.p.value=a[0]; el.q.value=a[1]; el.e.value=0; restart(); };
+  // 大きさが変わったら測り直す（埋め込み時は情報バーが埋まった後に canvas が縮むことがある）
+  var lastWH='';
+  function relayoutIfNeeded(){ var r=cv.getBoundingClientRect(), k=Math.round(r.width)+'x'+Math.round(r.height); if(k!==lastWH){ lastWH=k; layout(); } }
+  if(window.ResizeObserver) new ResizeObserver(relayoutIfNeeded).observe(cv);
+  window.addEventListener('resize', relayoutIfNeeded);
+  window.addEventListener('hashchange', function(){ readHash(); restart(); });
+
+  readHash(); readParams(); updateInfo(false); layout(); lastWH=Math.round(cv.getBoundingClientRect().width)+'x'+Math.round(cv.getBoundingClientRect().height); writeHash();
+  if(/[?&]full=1/.test(location.search)){ t=P.tEnd; redrawInk(); }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,nofollow">
+<title>二軸ジンバル ── 交わる 2 本の回転軸</title>
+<style>
+  :root{
+    --bg:#f5f2ec;--surface:#faf8f4;--card:#fff;--border:#e3dbd0;
+    --teal:#3c7876;--red:#c2543d;--amber:#c9761f;
+    --text:#1d1b17;--muted:#7d7568;--faint:#aaa49b;
+    --sans:'Zen Kaku Gothic New','Hiragino Sans','Yu Gothic UI','Meiryo',system-ui,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,'Cascadia Mono',Consolas,Menlo,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html{height:100%;max-width:100%;overflow-x:hidden;}
+  body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100%;line-height:1.6;overflow-x:hidden;
+    background-image:radial-gradient(circle at 1px 1px,#e9e4da 1px,transparent 0);background-size:22px 22px;}
+  .wrap{max-width:1000px;margin:0 auto;padding:24px 18px 56px;}
+  header{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px;flex-wrap:wrap;}
+  .brand{font-weight:700;font-size:25px;line-height:1.1;}
+  .brand .a{color:var(--teal);}
+  .tag{font-size:12px;color:var(--muted);padding-bottom:3px;}
+  .back{margin-left:auto;font-size:12px;color:var(--muted);font-family:var(--mono);text-decoration:none;white-space:nowrap;}
+  .back:hover{color:var(--teal);}
+  .lead{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:15px 18px;margin-bottom:18px;
+    font-size:13px;color:#3a3a36;line-height:1.78;box-shadow:0 6px 20px -16px rgba(20,40,40,.4);}
+  .lead p{margin:0 0 .55rem;} .lead p:last-child{margin-bottom:0;}
+  .lead b{color:var(--text);}
+  .card-tool{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:0 6px 20px -16px rgba(20,40,40,.4);}
+  #stage{position:relative;height:clamp(320px,62vh,560px);min-height:240px;width:100%;overflow:hidden;background:var(--surface);}
+  canvas{display:block;width:100%;height:100%;max-width:100%;touch-action:none;cursor:grab;}
+  canvas:active{cursor:grabbing;}
+  #info{background:var(--surface);border-top:1px solid var(--border);padding:.5rem .75rem;font-family:var(--mono);
+    font-size:.74rem;color:var(--muted);line-height:1.75;overflow-wrap:anywhere;min-width:0;}
+  #info b{color:var(--text);font-weight:600;}
+  #info .it{display:inline-block;margin-right:1rem;}
+  #info .ok{color:var(--teal);font-weight:700;}
+  .legend{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:.2rem;font-size:.7rem;}
+  .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px;}
+  .ctrl{background:var(--surface);border-top:1px solid var(--border);padding:.6rem .75rem;display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;min-width:0;}
+  .row{display:flex;align-items:center;gap:.45rem;font-size:.78rem;color:var(--muted);flex:1 1 260px;min-width:0;}
+  .row label{font-weight:700;color:var(--text);white-space:nowrap;min-width:4.2em;}
+  .row .v{font-family:var(--mono);font-size:.76rem;color:var(--amber);font-weight:700;min-width:4.4em;text-align:right;}
+  input[type=range]{flex:1 1 80px;min-width:70px;accent-color:var(--amber);}
+  .btns{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;flex:1 1 100%;}
+  button{font:inherit;font-size:.76rem;font-weight:700;color:var(--text);background:var(--card);
+    border:1px solid var(--border);border-radius:8px;padding:.32rem .7rem;cursor:pointer;touch-action:manipulation;}
+  button:hover{border-color:var(--teal);}
+  button.on{background:var(--teal);color:#fff;border-color:var(--teal);}
+  button:disabled{opacity:.45;cursor:not-allowed;}
+  .notes{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 18px;margin-top:18px;font-size:12.5px;color:#3a3a36;line-height:1.8;}
+  .notes summary{cursor:pointer;font-weight:700;color:var(--text);}
+  .notes p{margin:.5rem 0 0;}
+  table.dims{border-collapse:collapse;width:100%;margin-top:.5rem;font-size:12px;}
+  table.dims td{padding:3px 0;border-bottom:1px solid var(--border);}
+  table.dims td:first-child{color:var(--muted);padding-right:1rem;}
+  table.dims td:last-child{text-align:right;font-family:var(--mono);}
+  footer{text-align:center;color:var(--faint);font-size:11px;font-family:var(--mono);margin-top:14px;}
+  body.embed{height:100%;display:flex;flex-direction:column;overflow:hidden;background-image:none;}
+  body.embed .wrap{max-width:none;margin:0;padding:0;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;}
+  body.embed header,body.embed .lead,body.embed .notes,body.embed footer{display:none;}
+  body.embed .card-tool{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border:none;border-radius:0;box-shadow:none;overflow-y:auto;}
+  body.embed #stage{flex:1 1 auto;height:auto;min-height:220px;}
+  @media (max-width:640px){
+    .wrap{padding:16px 10px 40px;}
+    .brand{font-size:21px;}
+    #stage{height:min(108vw,480px);}
+    .row{flex:1 1 100%;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">二軸<span class="a">ジンバル</span></div>
+    <div class="tag">パンとチルト ── 交わる 2 本の回転軸で、カメラの向きを決める台</div>
+    <a class="back" href="/">← tnks1407</a>
+  </header>
+  <div class="lead">
+    <p><b>パン</b>（水平の首振り）と<b>チルト</b>（上下の首振り）の 2 軸で、カメラの向きを決める台。モータは 42 mm 角のステッピングモータ（NEMA17）に<b>閉ループドライバ</b>（エンコーダで実際の角度を見ながら回す駆動基板。ここでは MKS SERVO42D）を背負わせたもので、印刷部品は 4 つ。</p>
+    <p>見どころは軸の通り方。チルト軸はパン軸と交わり、しかもカメラの体の中を通る。もし軸がカメラの外を通っていたら、首を振るたびにカメラは大きく振り出すはず。「軸を見せる」を押して、2 本の軸がどこで交わっているか、回して確かめてみて。</p>
+  </div>
+
+  <div class="card-tool">
+    <div id="stage"><canvas id="view"></canvas></div>
+    <div id="info"></div>
+    <div class="ctrl">
+      <div class="row"><label>パン</label><input type="range" id="pan" min="-90" max="90" value="0" step="0.5" aria-label="パン角（度）"><span class="v" id="panVal"></span></div>
+      <div class="row"><label>チルト</label><input type="range" id="tilt" min="-90" max="90" value="0" step="0.5" aria-label="チルト角（度）"><span class="v" id="tiltVal"></span></div>
+      <div class="btns">
+        <button data-pose="0,0">正面</button>
+        <button data-pose="0,90">上を向く</button>
+        <button data-pose="0,-90">下を向く</button>
+        <button data-pose="-90,0">パン −90°</button>
+        <button data-pose="90,0">パン +90°</button>
+        <button id="sweep">掃引（スイープ）</button>
+        <button id="axes">軸を見せる</button>
+        <button id="resetView">視点を戻す</button>
+      </div>
+    </div>
+  </div>
+
+  <details class="notes" open>
+    <summary>隙間と、開けてある所</summary>
+    <p>チルト軸はパン軸と交わるので、カメラは自分の体を通る線のまわりで回り、フォーク（二股の腕）の中に収まったまま。残る確認は、下にあるもの（台座）に当たらないか。掃引（全姿勢をなめる）では、載せ物をバランス用の長穴の両端に置いた場合も含めて調べてある。下の情報バーの隙間の値は、設計時に別のスクリプトで実形状から検算した結果を書き写した固定値で、このページが計算しているものではない。</p>
+    <p>ドライバ側は何も覆っていない。台座は四方が開いているので、モータを固定したままでもドライバの OLED（小さな表示器）と 3 つのボタンに手が届く。ファームウェア V1.0.6 未満では、動作モードと電流制限を読む手段がこれしかないため。</p>
+  </details>
+  <details class="notes">
+    <summary>主な寸法</summary>
+    <table class="dims" id="dimTable"></table>
+  </details>
+  <footer>tnks1407 — じっくり遊ぶ</footer>
+</div>
+
+<script>
+if(window.self!==window.top)document.body.classList.add('embed');
+(function(){
+'use strict';
+/* 寸法（mm）。設計ファイル（OpenSCAD）から書き出した値 */
+const D = {"motor_body": 42.3, "motor_len": 32.0, "motor_boss_d": 22.0, "motor_boss_h": 2.0, "shaft_d": 5.0, "shaft_len": 20.0, "driver_pcb": 42.5, "driver_depth": 16.0, "ped_top": 74.0, "ped_foot": 96.0, "ped_h": 67.0, "ped_plate_t": 5.0, "ped_top_r": 8.0, "ped_foot_r": 14.0, "ap_w": 42.0, "ap_roof": 10.0, "ap_bottom": 6.0, "ap_top_gap": 7.5, "ear_t": 7.0, "ear_foot_inset": 8.0, "ear_bolt_out": 2.0, "foot_d": 12.4, "slew_gap": 0.4, "glide_d": 8.4, "glide_t": 0.8, "glide_r": 28.5, "glide_a": 30.0, "glide_recess": 0.4, "yoke_pad_d": 70.0, "yoke_pad_t": 4.0, "pan_hub_od": 22.0, "pan_hub_h": 12.0, "arm_gap": 84.0, "arm_t_top": 7.2, "arm_t_root": 10.0, "arm_x_root": 23.0, "arm_y_root": 22.0, "tilt_axis_h": 63.0, "tilt_pad": 42.0, "pivot_pad_d": 26.0, "plat_w": 78.0, "plat_l": 44.0, "plat_t": 5.0, "cheek_t": 11.0, "axis_z": 25.0, "hub_od": 20.0, "cam_slot": 20.0, "pivot_hub_od": 24.0, "cam_w": 52.0, "cam_h": 44.0, "cam_d": 34.0, "brg_od": 15.0, "brg_id": 10.0, "brg_w": 4.0, "pin_flange_d": 22.0, "pin_flange_t": 3.0, "pin_len": 15.9, "ped_top_z": 67.0, "yoke_z": 67.4, "tilt_z": 130.4, "tilt_face_x": 49.2};
+const LIM = {"pan": [-90.0, 90.0], "tilt": [-90.0, 90.0]};
+/* 隙間：設計時に実形状で検算した結果（このページでは計算しない） */
+const CLR = {"swept": 22.97, "where": "パンのハブ", "static": 1.2, "staticWhere": "チルト穴とシャフト先端"};
+
+/* ---------- 3x4 の変換（列優先 R|t） ---------- */
+const I = () => [1,0,0, 0,1,0, 0,0,1, 0,0,0];
+/* mul(a, b) = a・b：b を先に、次に a。OpenSCAD の translate(...) rotate(...) child の読み順と同じ */
+function mul(a, b) {
+  const o = new Array(12);
+  for (let c = 0; c < 3; c++)
+    for (let r = 0; r < 3; r++)
+      o[c*3+r] = a[0*3+r]*b[c*3+0] + a[1*3+r]*b[c*3+1] + a[2*3+r]*b[c*3+2];
+  for (let r = 0; r < 3; r++)
+    o[9+r] = a[0*3+r]*b[9+0] + a[1*3+r]*b[9+1] + a[2*3+r]*b[9+2] + a[9+r];
+  return o;
+}
+const trans = (x,y,z) => [1,0,0, 0,1,0, 0,0,1, x,y,z];
+function rotZ(d){ const t=d*Math.PI/180,c=Math.cos(t),s=Math.sin(t); return [c,s,0, -s,c,0, 0,0,1, 0,0,0]; }
+function rotX(d){ const t=d*Math.PI/180,c=Math.cos(t),s=Math.sin(t); return [1,0,0, 0,c,s, 0,-s,c, 0,0,0]; }
+function rotY(d){ const t=d*Math.PI/180,c=Math.cos(t),s=Math.sin(t); return [c,0,-s, 0,1,0, s,0,c, 0,0,0]; }
+const apply = (m,p) => [
+  m[0]*p[0]+m[3]*p[1]+m[6]*p[2]+m[9],
+  m[1]*p[0]+m[4]*p[1]+m[7]*p[2]+m[10],
+  m[2]*p[0]+m[5]*p[1]+m[8]*p[2]+m[11],
+];
+
+/* ---------- 形（四角形の面として出す） ---------- */
+const faces = [];
+function box(m, x0,y0,z0, w,d,h, colour) {
+  const p = [];
+  for (const [i,j,k] of [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]])
+    p.push(apply(m, [x0+i*w, y0+j*d, z0+k*h]));
+  const q = [[0,1,2,3],[7,6,5,4],[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0]];
+  for (const f of q) faces.push({ v: f.map(i => p[i]), c: colour });
+}
+function quad(m, pts, colour) { faces.push({ v: pts.map(p => apply(m, p)), c: colour }); }
+// 2 つの高さの長方形をつないだ立体（上に向かって外へ開くフォークの腕）。a, b: [x0, x1, y0, y1, z]
+function loft(m, a, b, colour) {
+  const p = [];
+  for (const r of [a, b])
+    for (const [x, y] of [[r[0],r[2]],[r[1],r[2]],[r[1],r[3]],[r[0],r[3]]])
+      p.push(apply(m, [x, y, r[4]]));
+  const q = [[0,1,2,3],[7,6,5,4],[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0]];
+  for (const f of q) faces.push({ v: f.map(i => p[i]), c: colour });
+}
+function cyl(m, cx,cy,z0, dia, h, colour, seg = 20) {
+  const r = dia/2, ring = [];
+  for (let i = 0; i < seg; i++) { const a = i/seg*Math.PI*2; ring.push([cx + r*Math.cos(a), cy + r*Math.sin(a)]); }
+  for (let i = 0; i < seg; i++) {
+    const [x1,y1] = ring[i], [x2,y2] = ring[(i+1)%seg];
+    faces.push({ v: [apply(m,[x1,y1,z0]), apply(m,[x2,y2,z0]), apply(m,[x2,y2,z0+h]), apply(m,[x1,y1,z0+h])], c: colour });
+  }
+  for (const z of [z0, z0+h]) faces.push({ v: ring.map(([x,y]) => apply(m,[x,y,z])), c: colour });
+}
+
+/* ---------- ジンバル本体 ---------- */
+const C = { motor:'#4a4640', driver:'#3f6b4c', oled:'#1d1b17', metal:'#aaa49b', ptfe:'#f3efe7',
+            yoke:'#c9761f', cradle:'#3c7876', base:'#8c8377', cam:'#2f2c27' };
+
+function motor(m) {
+  const b = D.motor_body;
+  box(m, -b/2, -b/2, -D.motor_len, b, b, D.motor_len, C.motor);
+  cyl(m, 0, 0, 0, D.motor_boss_d, D.motor_boss_h, C.metal);
+  cyl(m, 0, 0, 0, D.shaft_d, D.shaft_len, C.metal, 14);
+  const p = D.driver_pcb;
+  box(m, -p/2, -p/2, -D.motor_len - D.driver_depth, p, p, D.driver_depth, C.driver);
+  box(m, -14, -p/2 - 1.2, -D.motor_len - D.driver_depth + 3, 28, 1.2, 9, C.oled);   // OLED とボタンの縁
+}
+function pedDiagR() { return (D.ped_foot/2 - D.ped_foot_r) * Math.SQRT2 + D.ped_foot_r; }
+function pedHW(z) { const t = (D.ped_h - z) / D.ped_h; return D.ped_top/2 + (D.ped_foot - D.ped_top)/2 * t; }
+// 台座の壁 1 枚：開口のまわりの 4 枚の板。開口がドライバの端子・OLED・ボタンを露出させる
+function shroudWall(m) {
+  const zb = D.ap_top_gap, zt = D.ped_h - D.ped_plate_t - D.ap_bottom;
+  const w = D.ap_w/2, r = D.ap_roof/2;
+  const rise = (w - r) / Math.tan(40*Math.PI/180);
+  const P = (t, z) => [t, pedHW(z), z];
+  const band = (z0, z1) => quad(m, [P(-pedHW(z0), z0), P(pedHW(z0), z0), P(pedHW(z1), z1), P(-pedHW(z1), z1)], C.base);
+  band(0, zb); band(zt, D.ped_h);
+  for (const s of [-1, 1]) quad(m, [P(s*r, zb), P(s*w, zb + rise), P(s*w, zt - rise), P(s*r, zt), P(s*pedHW(zt), zt), P(s*pedHW(zb), zb)], C.base);
+}
+
+function build(pan, tilt) {
+  faces.length = 0;
+  // --- C：台座と、その中に吊るしたパンのモータ ---
+  for (const a of [0, 90, 180, 270]) shroudWall(rotZ(a));
+  box(I(), -D.ped_top/2, -D.ped_top/2, D.ped_h - D.ped_plate_t, D.ped_top, D.ped_top, D.ped_plate_t, C.base);
+  for (const a of [45, 135, 225, 315]) {     // 対角の固定耳とゴム足
+    const E = rotZ(a), rf = pedDiagR() - D.ear_foot_inset, rb = pedDiagR() + D.ear_bolt_out;
+    cyl(E, 0, rb, 0, 11, D.ear_t, C.base, 12);
+    cyl(E, 0, rf, 0, D.foot_d, D.ear_t, C.base, 12);
+    cyl(E, 0, rf, -2.5, D.foot_d, 2.5, C.oled, 12);
+  }
+  for (const k of [0, 1, 2]) {               // パンの軸受になる PTFE の滑りパッド 3 個
+    const a = (D.glide_a + 120*k) * Math.PI/180;
+    cyl(I(), D.glide_r*Math.cos(a), D.glide_r*Math.sin(a), D.ped_h - D.glide_recess, D.glide_d - 0.4, D.glide_t, C.ptfe, 14);
+  }
+  motor(trans(0, 0, D.ped_h - D.ped_plate_t));
+  // ここから先はパンと一緒に回る
+  const P = rotZ(pan);
+  // --- A：フォーク ---
+  cyl(P, 0, 0, D.yoke_z, D.yoke_pad_d, D.yoke_pad_t, C.yoke);
+  cyl(P, 0, 0, D.yoke_z, D.pan_hub_od, D.pan_hub_h, C.yoke);
+  for (const s of [-1, 1]) {
+    const xr = s > 0 ? [D.arm_x_root, D.arm_x_root + D.arm_t_root] : [-D.arm_x_root - D.arm_t_root, -D.arm_x_root];
+    const xt = s > 0 ? [D.arm_gap/2, D.arm_gap/2 + D.arm_t_top] : [-D.arm_gap/2 - D.arm_t_top, -D.arm_gap/2];
+    const pad = s > 0 ? D.tilt_pad : D.pivot_pad_d;
+    loft(P, [xr[0], xr[1], -D.arm_y_root/2, D.arm_y_root/2, D.yoke_z + D.yoke_pad_t], [xt[0], xt[1], -pad/2, pad/2, D.tilt_z - pad/2], C.yoke);
+    box(P, xt[0], -pad/2, D.tilt_z - pad/2, xt[1] - xt[0], pad, pad, C.yoke);
+  }
+  // チルトのモータ：+X の腕の外側に、軸を内向きにして固定
+  motor(mul(P, mul(trans(D.tilt_face_x, 0, D.tilt_z), rotY(-90))));
+  // D：−X の腕の外から差す軸ピン（フランジ＋6700 軸受の内輪が乗る軸部）
+  const PIN = mul(P, mul(trans(-D.tilt_face_x - D.pin_flange_t, 0, D.tilt_z), rotY(90)));
+  cyl(PIN, 0, 0, 0, D.pin_flange_d, D.pin_flange_t, C.metal, 16);
+  cyl(PIN, 0, 0, D.pin_flange_t, D.brg_id, D.pin_len, C.metal, 16);
+  // --- B：ゆりかごと載せ物。チルト軸（パン軸と交わる）まわりに回る ---
+  const CR = mul(P, mul(trans(0, 0, D.tilt_z), mul(rotX(tilt), trans(0, 0, -D.axis_z))));
+  box(CR, -D.plat_w/2, -D.plat_l/2, 0, D.plat_w, D.plat_l, D.plat_t, C.cradle);
+  for (const s of [-1, 1]) {
+    const x0 = s > 0 ? D.plat_w/2 - D.cheek_t : -D.plat_w/2;
+    const hub = s > 0 ? D.hub_od : D.pivot_hub_od;     // 軸受側の頬は 15 mm の軸受穴を囲うので太い
+    loft(CR, [x0, x0 + D.cheek_t, -D.plat_l/2, D.plat_l/2, D.plat_t], [x0, x0 + D.cheek_t, -hub/2, hub/2, D.axis_z], C.cradle);
+    cyl(mul(CR, mul(trans(x0, 0, D.axis_z), rotY(90))), 0, 0, 0, hub, D.cheek_t, C.cradle);
+  }
+  box(CR, -D.cam_w/2, -D.cam_d/2, D.plat_t, D.cam_w, D.cam_d, D.cam_h, C.cam);
+  return P;
+}
+
+/* ---------- 描画 ---------- */
+const cv = document.getElementById('view');
+const ctx = cv.getContext('2d');
+let yaw = -38, pitch = 22, zoom = 1.0;
+const VIEW0 = { yaw, pitch, zoom };
+let showAxes = false, curP = I();
+// 視野は正面の姿勢で一度だけ合わせて固定（姿勢ごとに合わせ直すと、腕を伸ばすたびに縮んで見える）
+let centre = [0,0,0], radius = 1, fitted = false;
+function fitView() {
+  const mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9];
+  for (const f of faces) for (const v of f.v) for (let i = 0; i < 3; i++) { if (v[i] < mn[i]) mn[i] = v[i]; if (v[i] > mx[i]) mx[i] = v[i]; }
+  centre = [0,1,2].map(i => (mn[i] + mx[i]) / 2);
+  radius = Math.hypot(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) / 2 || 1;
+  fitted = true;
+}
+function shade(hex, k) {
+  const n = parseInt(hex.replace('#',''), 16);
+  const r = Math.min(255, ((n>>16)&255)*k) | 0, g = Math.min(255, ((n>>8)&255)*k) | 0, b = Math.min(255, (n&255)*k) | 0;
+  return `rgb(${r},${g},${b})`;
+}
+let VW = { w:1, h:1, s:1, cy:1, sy:0, cp:1, sp:0 };
+function project([px,py,pz]) {
+  const x = px - centre[0], y = py - centre[1], z = pz - centre[2];
+  const X = x*VW.cy - y*VW.sy, Y = x*VW.sy + y*VW.cy;
+  const Z = Y*VW.sp + z*VW.cp, dep = Y*VW.cp - z*VW.sp;
+  return { x: VW.w/2 + X*VW.s, y: VW.h/2 - Z*VW.s, d: dep };
+}
+function draw() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  if (!fitted) fitView();
+  VW = { w, h, s: Math.min(w,h) * 0.44 / radius * zoom,
+         cy: Math.cos(yaw*Math.PI/180), sy: Math.sin(yaw*Math.PI/180), cp: Math.cos(pitch*Math.PI/180), sp: Math.sin(pitch*Math.PI/180) };
+  // 机の面の格子
+  ctx.strokeStyle = '#ebe5da'; ctx.lineWidth = 1;
+  for (let g = -150; g <= 150; g += 25) {
+    const a = project([g,-150,0]), b = project([g,150,0]), c = project([-150,g,0]), d = project([150,g,0]);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.moveTo(c.x,c.y); ctx.lineTo(d.x,d.y); ctx.stroke();
+  }
+  const proj = faces.map(f => {
+    const pts = f.v.map(project);
+    const a = pts[0], b = pts[1], c = pts[2];
+    const nz = (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x);
+    return { pts, c: f.c, d: pts.reduce((t,p)=>t+p.d,0)/pts.length, nz };
+  });
+  proj.sort((p,q) => q.d - p.d);
+  for (const f of proj) {
+    ctx.beginPath(); ctx.moveTo(f.pts[0].x, f.pts[0].y);
+    for (let i = 1; i < f.pts.length; i++) ctx.lineTo(f.pts[i].x, f.pts[i].y);
+    ctx.closePath();
+    ctx.fillStyle = shade(f.c, f.nz < 0 ? 0.68 : 1.0); ctx.fill();
+    ctx.strokeStyle = 'rgba(29,27,23,.28)'; ctx.lineWidth = 0.6; ctx.stroke();
+  }
+  if (showAxes) drawAxes();
+}
+// 2 本の回転軸（透かして上に描く）
+function drawAxes() {
+  const line = (p0, p1, col, label) => {
+    const a = project(p0), b = project(p1);
+    ctx.save(); ctx.setLineDash([7,5]); ctx.lineWidth = 2; ctx.strokeStyle = col;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = col; ctx.font = "700 12px " + getComputedStyle(document.documentElement).getPropertyValue('--sans');
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(label, b.x + 6, b.y);
+  };
+  line([0,0,-10], [0,0,D.tilt_z + 62], '#c2543d', 'パン軸');
+  line(apply(curP,[-95,0,D.tilt_z]), apply(curP,[95,0,D.tilt_z]), '#3c7876', 'チルト軸');
+  const o = project([0,0,D.tilt_z]);
+  ctx.beginPath(); ctx.arc(o.x,o.y,6,0,2*Math.PI); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#1d1b17'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(o.x,o.y,2,0,2*Math.PI); ctx.fillStyle = '#1d1b17'; ctx.fill();
+}
+
+/* ---------- 操作 ---------- */
+const panEl = document.getElementById('pan'), tiltEl = document.getElementById('tilt');
+const sgn = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '°';
+function info() {
+  const p = +panEl.value, t = +tiltEl.value;
+  document.getElementById('info').innerHTML =
+    '<span class="it">パン <b>' + sgn(p) + '</b>（' + LIM.pan[0] + '〜+' + LIM.pan[1] + '°）</span>' +
+    '<span class="it">チルト <b>' + sgn(t) + '</b>（' + LIM.tilt[0] + '〜+' + LIM.tilt[1] + '°）</span>' +
+    (showAxes ? '<span class="it ok">2 本の軸は机から ' + D.tilt_z.toFixed(1) + ' mm の点で交わる（カメラの中）</span>' : '') +
+    '<br><span class="it">隙間（設計時の検算値）：掃引 <b>' + CLR.swept.toFixed(1) + ' mm</b>（' + CLR.where + '）・静止 <b>' + CLR.static.toFixed(1) + ' mm</b>（' + CLR.staticWhere + '）</span>' +
+    '<span class="it">ドラッグで視点・ホイール／2 本指で拡大</span>' +
+    '<div class="legend">' +
+    [['#c9761f','A フォーク（パンで回る）'],['#3c7876','B ゆりかご（チルトで回る）'],['#8c8377','C 台座'],['#aaa49b','D 軸ピン'],['#4a4640','モータ'],['#3f6b4c','ドライバ基板'],['#f3efe7','PTFE パッド']]
+      .map(([c,n]) => '<span><span class="sw" style="background:' + c + ';border:1px solid #d8cfc1"></span>' + n + '</span>').join('') + '</div>';
+}
+function writeHash() {
+  const h = '#pan=' + (+panEl.value) + '&tilt=' + (+tiltEl.value) + (showAxes ? '&axes=1' : '') + (sweeping ? '&sweep=1' : '');
+  try { history.replaceState(null, '', h); } catch (_) {}
+}
+function update(noHash) {
+  const p = +panEl.value, t = +tiltEl.value;
+  document.getElementById('panVal').textContent = sgn(p);
+  document.getElementById('tiltVal').textContent = sgn(t);
+  curP = build(p, t);
+  info(); draw();
+  if (!noHash) writeHash();
+}
+// ドラッグで回す・ホイールと 2 本指で拡大（マウスとタッチ両対応）
+const ptrs = new Map(); let pinch0 = null;
+cv.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, [e.clientX, e.clientY]); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = { d: Math.hypot(a[0]-b[0], a[1]-b[1]), z: zoom }; } });
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (ptrs.size === 2 && pinch0) { const [a, b] = [...ptrs.values()]; zoom = Math.max(0.4, Math.min(4, pinch0.z * Math.hypot(a[0]-b[0], a[1]-b[1]) / Math.max(1, pinch0.d))); draw(); return; }
+  if (ptrs.size !== 1) return;
+  yaw += (e.clientX - prev[0]) * 0.5;
+  pitch = Math.max(-85, Math.min(85, pitch + (e.clientY - prev[1]) * 0.4));
+  draw();
+});
+const up = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.4, Math.min(4, zoom * (e.deltaY > 0 ? 0.9 : 1.1))); draw(); }, { passive: false });
+
+panEl.addEventListener('input', () => update());
+tiltEl.addEventListener('input', () => update());
+for (const b of document.querySelectorAll('button[data-pose]')) {
+  b.addEventListener('click', () => { const [p,t] = b.dataset.pose.split(',').map(Number); stopSweep(); panEl.value = p; tiltEl.value = t; update(); });
+}
+let sweeping = null;
+const sweepBtn = document.getElementById('sweep');
+function stopSweep() { if (sweeping) { cancelAnimationFrame(sweeping); sweeping = null; sweepBtn.classList.remove('on'); writeHash(); } }
+function startSweep() {
+  sweepBtn.classList.add('on');
+  const t0 = performance.now();
+  const step = now => {
+    const s = (now - t0) / 1000;
+    panEl.value = (LIM.pan[1] * 0.85 * Math.sin(s * 0.7)).toFixed(1);
+    const mid = (LIM.tilt[0] + LIM.tilt[1]) / 2, amp = (LIM.tilt[1] - LIM.tilt[0]) / 2;
+    tiltEl.value = (mid + amp * 0.8 * Math.sin(s * 0.45)).toFixed(1);
+    update(true);
+    sweeping = requestAnimationFrame(step);
+  };
+  sweeping = requestAnimationFrame(step); writeHash();
+}
+sweepBtn.addEventListener('click', () => { if (sweeping) stopSweep(); else startSweep(); });
+if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) sweepBtn.disabled = true;
+const axesBtn = document.getElementById('axes');
+axesBtn.addEventListener('click', () => { showAxes = !showAxes; axesBtn.classList.toggle('on', showAxes); update(); });
+document.getElementById('resetView').addEventListener('click', () => { yaw = VIEW0.yaw; pitch = VIEW0.pitch; zoom = VIEW0.zoom; draw(); });
+
+/* 寸法表 */
+const rows = [
+  ['全高', (D.tilt_z + D.cam_h - D.axis_z + D.plat_t).toFixed(0) + ' mm'],
+  ['チルト軸の高さ（机から）', D.tilt_z.toFixed(1) + ' mm'],
+  ['チルト軸の高さ（載せ物の底から）', (D.axis_z - D.plat_t).toFixed(0) + ' mm'],
+  ['フォークの内のり', D.arm_gap + ' mm'],
+  ['パンの軸受', D.yoke_pad_d + ' mm のパッドを PTFE 3 点で受ける'],
+  ['チルト軸の反対端', `6700 軸受 ${D.brg_id}×${D.brg_od}×${D.brg_w}`],
+  ['軸の継ぎ方', D.shaft_d + ' mm の D カット軸、インサート＋止めねじ'],
+  ['モータ取付ピッチ', '31.0 mm 角、M3'],
+  ['台座の設置面', D.ped_foot + ' mm 角、M4 × 4'],
+  ['載せ物の外形', D.cam_w + '×' + D.cam_d + '×' + D.cam_h + ' mm'],
+];
+document.getElementById('dimTable').innerHTML = rows.map(([k,v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+
+/* ハッシュ深リンク：#pan=30&tilt=-20&axes=1&sweep=1 */
+const hp = {}; location.hash.replace(/^#/,'').split('&').forEach(kv => { const [k,v] = kv.split('='); if (k) hp[k] = v; });
+if (hp.pan !== undefined && isFinite(+hp.pan)) panEl.value = hp.pan;
+if (hp.tilt !== undefined && isFinite(+hp.tilt)) tiltEl.value = hp.tilt;
+if (hp.axes === '1') { showAxes = true; axesBtn.classList.add('on'); }
+window.addEventListener('resize', draw);
+if (window.ResizeObserver) new ResizeObserver(() => draw()).observe(cv);
+update(true);
+if (hp.sweep === '1' && !sweepBtn.disabled) startSweep();
+})();
+</script>
+</body>
+</html>

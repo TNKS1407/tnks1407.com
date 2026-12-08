@@ -1,0 +1,1324 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>波形ビューア ── 縦にも横にも、元のデータを拡大する</title>
+<style>
+:root{
+  --teal:#3c7876; --red:#c2543d; --amber:#c9761f;
+  --bg:#f5f2ec; --panel:#faf8f4; --surface:#fff; --card:#fff; --border:#e3dbd0; --text:#1d1b17; --muted:#7d7568; --faint:#aaa49b;
+  --plot:#0d0d0c; --grid:#262420; --grid2:#3b372f;
+  --sans:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;overflow-x:hidden;max-width:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px;line-height:1.5;
+  background-image:radial-gradient(circle at 1px 1px,#e9e4da 1px,transparent 0);background-size:22px 22px}
+/* ── じっくり遊ぶページの枠 ── */
+.wrap{max-width:1280px;margin:0 auto;padding:24px 18px 56px}
+header{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:25px;line-height:1.1}
+.brand .a{color:var(--teal)}
+.tag{font-size:12px;color:var(--muted);padding-bottom:3px}
+.back{margin-left:auto;font-size:12px;color:var(--muted);font-family:var(--mono);text-decoration:none;white-space:nowrap}
+.back:hover{color:var(--teal)}
+.lead{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:15px 18px;margin-bottom:18px;font-size:13px;color:#3a3a36;line-height:1.78;box-shadow:0 6px 20px -16px rgba(20,40,40,.4)}
+.lead p{margin:0 0 .55rem} .lead p:last-child{margin-bottom:0} .lead b{color:var(--text)}
+.card-tool{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:0 6px 20px -16px rgba(20,40,40,.4)}
+footer{text-align:center;color:var(--faint);font-size:11px;font-family:var(--mono);margin-top:14px}
+body:not(.embed) #bar h1{display:none}
+@media (max-width:560px){#side h2>span{float:none!important;display:block;margin-top:2px}}
+/* iframe 埋め込み時：枠を消して全画面アプリに戻す */
+body.embed{height:100%;display:flex;flex-direction:column;overflow:hidden;background-image:none}
+body.embed .wrap{max-width:none;margin:0;padding:0;display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+body.embed header,body.embed .lead,body.embed footer{display:none}
+body.embed .card-tool{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border:none;border-radius:0;box-shadow:none}
+body.embed #app{flex:1 1 auto;height:auto;min-height:0}
+button,select,input{font-family:inherit;font-size:12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:6px}
+button{padding:4px 9px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:var(--teal)} button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+select{padding:3px 4px} input{padding:3px 5px} input[type=color]{padding:0;width:24px;height:22px;border-radius:4px}
+.hidden{display:none!important}
+.mono{font-family:var(--mono)}
+#app{display:flex;flex-direction:column;height:clamp(640px,88vh,940px);min-height:560px}
+#bar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--border);background:var(--panel)}
+#bar h1{font-size:14px;margin:0 8px 0 0;font-weight:700;letter-spacing:.02em}
+#bar h1 small{font-weight:400;color:var(--muted);margin-left:6px;font-size:11px}
+#bar .sep{width:1px;height:20px;background:var(--border);margin:0 2px}
+#src{color:var(--muted);font-size:11px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#err{flex:0 0 auto;background:#fbe9e4;color:var(--red);padding:5px 10px;font-size:12px;font-family:var(--mono)}
+#msg{flex:0 0 auto;padding:3px 10px;font-size:12px;color:#8a4f12;background:#fdf3e6;border-bottom:1px solid var(--border)}
+#main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 440px}
+#scopes{display:flex;flex-direction:column;min-width:0;min-height:0;padding:6px 6px 4px 8px;gap:4px}
+.pane{position:relative;min-height:0;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--plot)}
+.pane canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+#ovPane{flex:0 0 26%;min-height:110px} #zmPane{flex:1 1 auto;min-height:200px} #fftPane{flex:0 0 36%;min-height:160px}
+.plab{font-size:11px;color:var(--muted);display:flex;gap:10px;align-items:baseline;padding:0 2px;flex-wrap:wrap}
+.plab b{color:var(--text);font-weight:500}
+#info{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;padding:3px 2px;color:var(--muted)}
+#info .chip{font-family:var(--mono);background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:2px 6px;color:var(--text);white-space:nowrap;cursor:pointer}
+#info .chip.sel{border-color:var(--amber)}
+#info .chip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
+#info .grp{display:flex;gap:3px;align-items:center;white-space:nowrap}
+#info .rd{font-family:var(--mono);color:var(--text);overflow-wrap:anywhere}
+#side{border-left:1px solid var(--border);background:var(--panel);overflow-y:auto;min-height:0;padding:8px 10px 20px}
+#side h2{font-size:12px;margin:10px 0 5px;color:var(--muted);font-weight:500;letter-spacing:.05em}
+.chrow{border:1px solid var(--border);border-radius:7px;padding:5px 6px;margin-bottom:5px;background:var(--surface)}
+.chrow.sel{border-color:var(--amber);box-shadow:0 0 0 1px rgba(217,138,43,.25) inset}
+.chrow .l{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.chrow .l+.l{margin-top:4px}
+.chrow .nm{width:92px} .chrow .un{width:38px} .chrow .vd{font-family:var(--mono);font-size:11px;color:var(--muted);min-width:118px}
+.chrow .z{font-family:var(--mono);font-size:11px;min-width:46px;text-align:center;color:var(--amber);font-weight:700}
+.chrow label{font-size:11px;color:var(--muted)}
+.chrow .clip{color:var(--red);font-size:11px}
+.addm{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--muted)}
+.tabs{display:flex;gap:3px;margin-top:12px;border-bottom:1px solid var(--border)}
+.tabs a{padding:5px 10px;color:var(--muted);text-decoration:none;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;font-size:12px}
+.tabs a.on{color:var(--text);border-color:var(--border);background:var(--surface)}
+.tab{padding-top:8px}
+table.mt{border-collapse:collapse;width:100%;font-size:11px;table-layout:auto}
+table.mt th,table.mt td{padding:2px 3px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+table.mt th:first-child,table.mt td:first-child{text-align:left;color:var(--muted);font-weight:400}
+table.mt td{font-family:var(--mono)}
+table.mt thead th{font-weight:500}
+.note{font-size:11.5px;color:var(--muted);line-height:1.6}
+.note b{color:var(--text);font-weight:500}
+.note code{font-family:var(--mono);color:var(--amber);font-size:11px}
+.row{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.row label{font-size:11px;color:var(--muted)}
+.big{font-family:var(--mono);font-size:15px;color:var(--text)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12px}
+.kv>span:nth-child(odd){color:var(--muted)} .kv>span:nth-child(even){font-family:var(--mono);text-align:right}
+.warn{color:var(--red)}
+#bench{white-space:pre-wrap;font-family:var(--mono);font-size:11px;color:#2d5a3a;background:#eef6ef;border:1px solid #cfe3d3;border-radius:6px;padding:6px;margin-top:8px}
+#drop{position:fixed;inset:0;background:rgba(20,40,38,.75);border:3px dashed var(--teal);display:flex;align-items:center;justify-content:center;font-size:20px;z-index:10;pointer-events:none}
+details summary{cursor:pointer;color:var(--muted);font-size:12px;margin:6px 0}
+@media (max-width:860px){
+  #app{height:auto;min-height:0}
+  #main{display:block}
+  #scopes{padding:6px}
+  #ovPane{flex:none;height:120px} #zmPane{flex:none;height:300px} #fftPane{flex:none;height:220px}
+  #side{border-left:0;border-top:1px solid var(--border)}
+  #src{max-width:100%}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">波形<span class="a">ビューア</span></div>
+    <div class="tag">縦にも横にも、元のデータを拡大する ── 合成した波形で遊ぶオシロの画面</div>
+    <a class="back" href="/">← tnks1407</a>
+  </header>
+  <div class="lead">
+    <p><b>オシロスコープ</b>（電圧の時間変化を見る測定器）の画面は、横が時間、縦が電圧。画面の 1 列には何千点もの測定点が入るので、ふつうは間引いて描く。すると 1 点だけの細いスパイクが消えたり、拡大したとたんに形が変わったりする。このビューアは全点を持ったまま、列ごとに<b>本当の最小と最大</b>で描く。</p>
+    <p>データはすべて、このページの中で合成した偽の波形（電源の入出力 4ch・立ち上がりエッジ・1000 万点）。デモ 3 の 1000 万点には、1 点だけのスパイクが 5 本埋めてある。全体表示のままで見つかるか、拡大して確かめてみて。手元の CSV を「開く…」で読むこともできる（ファイルはブラウザの中で読むだけで、どこにも送らない）。</p>
+  </div>
+  <div class="card-tool">
+<div id="app">
+  <div id="bar">
+    <h1>波形ビューア<small>縦にも横にも、元データを拡大</small></h1>
+    <select id="demoSel" title="合成波形（デモ）">
+      <option value="1">デモ1 電源（4ch・50万点）</option><option value="2">デモ2 立ち上がりエッジ</option><option value="3">デモ3 1000万点</option><option value="" disabled>（ファイル）</option>
+    </select>
+    <button id="bOpen" title="CSV / 自前の .json（ドラッグ＆ドロップでも）">開く…</button><input id="file" type="file" accept=".csv,.txt,.json,.scope.json" class="hidden">
+    <span class="sep"></span>
+    <button id="bSave" title="表示中のデータを自前の形式（JSON＋base64 Int16）で保存">保存</button>
+    <button id="bPng">PNG</button>
+    <button id="bCsv" title="測定値を CSV で保存">測定CSV</button>
+    <span class="sep"></span>
+    <button id="bLayout" title="チャンネルを段に分ける／重ねる">段に分ける</button>
+    <button id="bReset" title="ダブルクリックと同じ">元に戻す</button>
+    <span id="src"></span>
+  </div>
+  <div id="err" class="hidden"></div>
+  <div id="msg" class="hidden"></div>
+  <div id="main">
+    <section id="scopes">
+      <div class="plab"><b>全体</b><span id="ovLab"></span></div>
+      <div class="pane" id="ovPane"><canvas id="cvOv"></canvas></div>
+      <div class="plab"><b>拡大</b><span id="zmLab"></span></div>
+      <div class="pane" id="zmPane"><canvas id="cvZm"></canvas></div>
+      <div class="plab fftlab hidden"><b>FFT</b><span id="fftLab"></span></div>
+      <div class="pane hidden" id="fftPane"><canvas id="cvFft"></canvas></div>
+      <div id="info"></div>
+    </section>
+    <aside id="side">
+      <h2>チャンネル <span style="float:right;font-weight:400">クリックで選ぶ（縦の操作はこのチャンネルに）</span></h2>
+      <div id="chList"></div>
+      <div class="addm">演算
+        <select id="mOp"><option value="mul">A×B（電力の瞬時値）</option><option value="sub">A−B</option><option value="avg">移動平均(A, N点)</option></select>
+        A<select id="mA"></select> B<select id="mB"></select> N<input id="mN" value="1000" style="width:56px" class="mono">
+        <button id="mAdd">追加</button>
+      </div>
+      <div class="tabs" id="tabs"><a href="#meas" data-t="meas">測定</a><a href="#power" data-t="power">電力</a><a href="#fft" data-t="fft">FFT</a><a href="#help" data-t="help">使い方</a></div>
+      <div class="tab" id="t-meas">
+        <div class="row"><label>範囲</label><button id="rZoom" class="on">拡大窓の範囲</button><button id="rAll">全体</button><span id="mTime" class="note"></span></div>
+        <div id="measOut"></div>
+        <details><summary>測定の定義</summary><div class="note" id="measDef"></div></details>
+      </div>
+      <div class="tab hidden" id="t-power">
+        <div class="row"><label>入力電圧</label><select id="rVin"></select><label>入力電流</label><select id="rIin"></select></div>
+        <div class="row"><label>出力電圧</label><select id="rVout"></select><label>出力電流</label><select id="rIout"></select></div>
+        <div class="note">範囲は「測定」タブと同じ（いま：<span id="pRange"></span>）。</div>
+        <div id="powOut"></div>
+        <details open><summary>区切り方</summary><div class="note">
+          有効電力 <b>P</b> は瞬時電力 v·i の平均。平均を取る長さが周期の整数倍でないと、端数の半周期ぶんの v·i が混ざって値が動く。
+          そこで入力電圧の<b>立ち上がり交差の最初から最後まで</b>（＝K 周期ちょうど）に区切って平均する。
+          <b>S</b>＝Vrms·Irms（同じ区間、DC 込み）、力率＝P/S、η＝Pout/Pin（出力も同じ区間）。
+          交差が 2 つ未満（1 周期に満たない）ときは区切れないので、範囲全体のまま計算して「端数」と出す。下の「切り出し無し」は比べるための値。
+        </div></details>
+      </div>
+      <div class="tab hidden" id="t-fft">
+        <div class="row"><label>窓</label><select id="fWin"><option value="flattop">フラットトップ（振幅が正確）</option><option value="hann">ハン（分解能）</option><option value="rect">矩形</option></select>
+          <label>縦</label><select id="fScale"><option value="db">dB（実効値基準）</option><option value="lin">線形（実効値）</option></select>
+          <label>横</label><select id="fAx"><option value="log">対数</option><option value="lin">線形</option></select></div>
+        <div class="note">選んだチャンネル・測定の範囲（拡大窓／全体）。ホイールで周波数を拡大、ドラッグで移動、ダブルクリックで戻す。</div>
+        <div id="fftOut"></div>
+        <details><summary>振幅の補正</summary><div class="note">
+          窓を掛けると振幅が窓の平均（コヒーレント利得 CG）だけ縮む。そこで片側の実効値スペクトルを
+          <code>|X_k|·√2 / Σw</code>（DC は <code>|X_0|/Σw</code>）で出す。ビンにちょうど乗った正弦は、どの窓でも同じ実効値（dBV）になる。
+          ビンから外れると山が低く出る（ハンで最大 −1.42 dB、フラットトップは 0.01 dB 程度）。
+          高調波と THD は<b>主ローブのエネルギー</b>から：<code>A_rms = √(Σ amp² / ENBW)</code>。ENBW＝等価雑音帯域（ビン数）。これなら窓とずれによらず振幅が出る。
+          点数が 2 のべきでないときは <b>Bluestein</b>（任意長の FFT）で全点をそのまま使う（切り詰めも補間もしない）。
+          ただし 2<sup>20</sup>＝1,048,576 点を超える範囲は先頭から切り詰めて、その旨を出す。
+        </div></details>
+      </div>
+      <div class="tab hidden" id="t-help">
+        <div class="note" id="helpTxt"></div>
+      </div>
+      <div id="bench" class="hidden"></div>
+    </aside>
+  </div>
+</div>
+  </div>
+  <footer>tnks1407 — じっくり遊ぶ</footer>
+</div>
+<div id="drop" class="hidden">ここに落とす（CSV／.json）</div>
+
+<script>if(window.self!==window.top){document.documentElement.style.height='100%';document.body.classList.add('embed');}</script>
+<script id="core">
+// ===== core：データの型・読み書き・間引き・測定・FFT・デモ波形。DOM に触らない（test_core.js が Node で読む） =====
+var SCOPE = (function(){
+'use strict';
+var FORMAT = 'scope-viewer/1';
+var MAX_FFT = 1 << 20;          // FFT に使う最大点数（これを超えたら先頭から切り詰め、画面に出す）
+var RIPPLE_MAX = 4000000;       // リプル（正弦当てはめ）を計算する最大点数
+var PALETTE = ['#f2c94c','#4fd1e0','#e07ad0','#5c9dff','#ff9b54','#7ee08a','#c3a6ff','#ff6b6b'];
+
+// ---------- 乱数（再現できるように種つき） ----------
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function gaussGen(rand){ var spare=null; return function(){
+  if (spare!==null){ var q=spare; spare=null; return q; }
+  var u,v,s; do{ u=rand()*2-1; v=rand()*2-1; s=u*u+v*v; }while(s>=1||s===0);
+  var m=Math.sqrt(-2*Math.log(s)/s); spare=v*m; return u*m; }; }
+
+// ---------- 型 ----------
+// channel = { name, unit, color, dt, t0, n, raw(Int16Array 等), scale, offset, bits, probe:{label,factor} }
+// 物理量 = raw*scale + offset
+function makeChannel(o){
+  var raw=o.raw;
+  return { name:o.name||'CH', unit:o.unit||'V', color:o.color||PALETTE[0], dt:+o.dt, t0:+(o.t0||0), n:raw.length, raw:raw,
+    scale:+o.scale, offset:+(o.offset||0), bits:(o.bits==null?null:o.bits), probe:o.probe||{label:'×1',factor:1},
+    math:o.math||null, clipped:o.clipped||0 };
+}
+function phys(ch,i){ return ch.raw[i]*ch.scale+ch.offset; }
+// 範囲 lo..hi を 2^bits 段に割る。符号つきの code -2^(b-1) .. 2^(b-1)-1、code 0 = (lo+hi)/2
+function quantizer(bits, lo, hi){
+  var L=Math.pow(2,bits), scale=(hi-lo)/L, offset=(hi+lo)/2, mn=-L/2, mx=L/2-1;
+  return { scale:scale, offset:offset, min:mn, max:mx, q:function(v){ var r=Math.round((v-offset)/scale); return r<mn?mn:(r>mx?mx:r); } };
+}
+function quantize(vals, bits, lo, hi){
+  var Q=quantizer(bits,lo,hi), n=vals.length, raw=new Int16Array(n), clip=0;
+  for (var i=0;i<n;i++){ var r=Q.q(vals[i]); if (r===Q.min||r===Q.max) { var e=(vals[i]-Q.offset)/Q.scale; if (e<Q.min-0.5||e>Q.max+0.5) clip++; } raw[i]=r; }
+  return { raw:raw, scale:Q.scale, offset:Q.offset, clipped:clip };
+}
+// プローブ倍率を変える：raw はそのまま、scale と offset を比で直す
+function setProbe(ch, factor, unit, label){
+  var r=factor/(ch.probe&&ch.probe.factor?ch.probe.factor:1);
+  ch.scale*=r; ch.offset*=r; ch.probe={label:label||('×'+factor), factor:factor}; if (unit) ch.unit=unit; return r;
+}
+function timeEnd(ch){ return ch.t0+(ch.n-1)*ch.dt; }
+// 時間 [ta,tb] に入る添字 [i0,i1)
+function idxRange(ch, ta, tb){
+  var i0=Math.ceil((ta-ch.t0)/ch.dt-1e-9), i1=Math.floor((tb-ch.t0)/ch.dt+1e-9)+1;
+  if (i0<0) i0=0; if (i1>ch.n) i1=ch.n; if (i1<i0) i1=i0; return [i0,i1];
+}
+
+// ---------- base64（Node の vm にも atob が無いので自前） ----------
+var B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', B64R=new Int16Array(128);
+(function(){ for (var i=0;i<128;i++) B64R[i]=-1; for (var j=0;j<64;j++) B64R[B64.charCodeAt(j)]=j; })();
+function bytesToB64(u8){
+  var parts=[], CH=3*8192, buf=[];
+  for (var s=0;s<u8.length;s+=CH){
+    var e=Math.min(u8.length,s+CH); buf.length=0;
+    for (var i=s;i<e;i+=3){
+      var a=u8[i], b=i+1<e?u8[i+1]:0, c=i+2<e?u8[i+2]:0, t=(a<<16)|(b<<8)|c;
+      buf.push(B64[(t>>18)&63], B64[(t>>12)&63], i+1<e?B64[(t>>6)&63]:'=', i+2<e?B64[t&63]:'=');
+    }
+    parts.push(buf.join(''));
+  }
+  return parts.join('');
+}
+function b64ToBytes(s){
+  s=String(s).replace(/[^A-Za-z0-9+/=]/g,'');
+  var pad=(s.charAt(s.length-1)==='='?1:0)+(s.charAt(s.length-2)==='='?1:0), n=s.length/4*3-pad, out=new Uint8Array(n), o=0;
+  if (s.length%4) throw new Error('base64 の長さが 4 の倍数でない');
+  for (var i=0;i<s.length;i+=4){
+    var a=B64R[s.charCodeAt(i)], b=B64R[s.charCodeAt(i+1)], c=s.charAt(i+2)==='='?0:B64R[s.charCodeAt(i+2)], d=s.charAt(i+3)==='='?0:B64R[s.charCodeAt(i+3)];
+    if (a<0||b<0||c<0||d<0) throw new Error('base64 に変な文字');
+    var t=(a<<18)|(b<<12)|(c<<6)|d;
+    if (o<n) out[o++]=(t>>16)&255; if (o<n) out[o++]=(t>>8)&255; if (o<n) out[o++]=t&255;
+  }
+  return out;
+}
+function int16ToB64(raw){ var n=raw.length, b=new Uint8Array(n*2); for (var i=0;i<n;i++){ var v=raw[i]; b[2*i]=v&255; b[2*i+1]=(v>>8)&255; } return bytesToB64(b); }
+function b64ToInt16(s){ var b=b64ToBytes(s); if (b.length%2) throw new Error('Int16 のバイト数が奇数'); var n=b.length/2, r=new Int16Array(n); for (var i=0;i<n;i++){ var v=b[2*i]|(b[2*i+1]<<8); r[i]=v>=32768?v-65536:v; } return r; }
+
+// ---------- 自前の保存形式 ----------
+function serialize(ds){
+  var o={ format:FORMAT, meta:ds.meta||{}, channels:[] };
+  ds.channels.forEach(function(ch){
+    if (ch.math) return;   // 演算チャンネルは保存しない（元から作り直せる）
+    var raw=ch.raw instanceof Int16Array ? ch.raw : null;
+    if (!raw) return;
+    o.channels.push({ name:ch.name, unit:ch.unit, color:ch.color, dt:ch.dt, t0:ch.t0, n:ch.n, raw:int16ToB64(raw), scale:ch.scale, offset:ch.offset, bits:ch.bits, probe:ch.probe });
+  });
+  return JSON.stringify(o);
+}
+function fromWire(o){
+  if (!o || typeof o!=='object') throw new Error('JSON でない');
+  if (o.error) throw new Error('データのエラー: '+o.error);
+  if (o.format!==FORMAT) throw new Error('形式が違う（format='+o.format+'、期待 '+FORMAT+'）');
+  if (!o.channels || !o.channels.length) throw new Error('チャンネルが空');
+  var chs=o.channels.map(function(c,k){
+    var raw=b64ToInt16(c.raw);
+    if (c.n!=null && c.n!==raw.length) throw new Error(c.name+': n='+c.n+' と raw の長さ '+raw.length+' が合わない');
+    ['dt','scale'].forEach(function(f){ if (!isFinite(+c[f]) || +c[f]===0) throw new Error(c.name+': '+f+' が不正'); });
+    return makeChannel({ name:c.name||('CH'+(k+1)), unit:c.unit||'V', color:c.color||PALETTE[k%PALETTE.length], dt:+c.dt, t0:+(c.t0||0), raw:raw, scale:+c.scale, offset:+(c.offset||0), bits:c.bits==null?null:+c.bits, probe:c.probe||{label:'×1',factor:1} });
+  });
+  return { meta:o.meta||{}, channels:chs };
+}
+function deserialize(text){ return fromWire(JSON.parse(text)); }
+
+// ---------- CSV（形は決め打ちしない） ----------
+var NUM_RE=/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+function isNum(s){ return NUM_RE.test(s); }
+function normUnit(u){
+  u=String(u||'').trim().replace(/^[\[(]|[\])]$/g,'').trim(); var l=u.toLowerCase();
+  if (l==='v'||l==='volt'||l==='volts'||l==='vol') return 'V';
+  if (l==='a'||l==='amp'||l==='ampere'||l==='amps'||l==='amperes') return 'A';
+  if (l==='w'||l==='watt') return 'W';
+  if (l==='s'||l==='sec'||l==='second'||l==='seconds') return 's';
+  return u;
+}
+function splitCSV(line, d){
+  if (line.indexOf('"')<0) return line.split(d).map(function(x){ return x.trim(); });
+  var out=[], cur='', q=false;
+  for (var i=0;i<line.length;i++){ var c=line.charAt(i);
+    if (q){ if (c==='"'){ if (line.charAt(i+1)==='"'){ cur+='"'; i++; } else q=false; } else cur+=c; }
+    else if (c==='"') q=true; else if (c===d){ out.push(cur.trim()); cur=''; } else cur+=c; }
+  out.push(cur.trim()); return out;
+}
+function parseCSV(text, opt){
+  opt=opt||{};
+  var lines=String(text).replace(/^﻿/,'').split(/\r?\n/), sample=[], k;
+  for (k=0;k<lines.length && sample.length<30;k++) if (lines[k].trim()) sample.push(lines[k]);
+  var cands=[',','\t',';'], delim=null, best=-1;
+  cands.forEach(function(d){ var c=sample.map(function(l){ return l.split(d).length; }), mn=Math.min.apply(null,c); if (mn>1 && mn>best){ best=mn; delim=d; } });
+  var split = delim ? function(l){ return splitCSV(l,delim); } : function(l){ return l.trim().split(/\s+/); };
+  var headers=[], rows=[], ncol=0, warn=[];
+  for (k=0;k<lines.length;k++){
+    var L=lines[k]; if (!L.trim()) continue;
+    var f=split(L); while (f.length && f[f.length-1]==='') f.pop();
+    var numeric = f.length>=2 && isNum(f[0]) && isNum(f[1]);
+    if (!numeric){ if (!rows.length) headers.push(f); continue; }
+    if (!ncol){ ncol=0; while (ncol<f.length && isNum(f[ncol])) ncol++; }
+    var r=new Float64Array(ncol), bad=false;
+    for (var j=0;j<ncol;j++){ if (j>=f.length || !isNum(f[j])){ bad=true; break; } r[j]=+f[j]; }
+    if (bad){ warn.push('行 '+(k+1)+' を読み飛ばした'); continue; }
+    rows.push(r);
+  }
+  if (rows.length<2) throw new Error('CSV に数値の行が 2 行以上ない');
+  if (ncol<2) throw new Error('CSV の列が足りない（時間＋1ch 以上）');
+  var names=headers.length?headers[0]:null, units=headers.length>1?headers[1]:null, n=rows.length;
+  // 時間：1 列目。ただし見出しに Start / Increment があればそれを使う（一部の機種の古い書き方）
+  var tStart=null, tInc=null;
+  if (names && units){
+    for (var c=0;c<names.length;c++){ var nm=String(names[c]).toLowerCase();
+      if (nm==='start' && isNum(units[c]||'')) tStart=+units[c]; if (nm==='increment' && isNum(units[c]||'')) tInc=+units[c]; }
+  }
+  var dt, t0, note=[];
+  if (tInc!=null && tInc>0){ dt=tInc; t0=(tStart||0)+rows[0][0]*tInc; note.push('時間は見出しの Start/Increment から（1 列目は通し番号として扱った）'); }
+  else {
+    t0=rows[0][0]; dt=(rows[n-1][0]-rows[0][0])/(n-1);
+    if (!(dt>0)) throw new Error('1 列目（時間）が増えていない');
+    var dev=0; for (var i=0;i<n;i++){ var e=Math.abs(rows[i][0]-(t0+i*dt)); if (e>dev) dev=e; }
+    if (dev>0.5*dt) warn.push('時間の刻みが一定でない（最大ずれ '+(dev/dt).toFixed(2)+' 刻み）。等間隔とみなした');
+  }
+  var dataCols=[]; for (var cc=1;cc<ncol;cc++){ var hn=names?String(names[cc]||'').toLowerCase():''; if (hn==='start'||hn==='increment') continue; dataCols.push(cc); }
+  var chs=dataCols.map(function(cc, idx){
+    var v=new Float64Array(n), mn=Infinity, mx=-Infinity;
+    for (var i=0;i<n;i++){ var x=rows[i][cc]; v[i]=x; if (x<mn) mn=x; if (x>mx) mx=x; }
+    var span=mx-mn; if (!(span>0)) { span=Math.abs(mn)||1; }
+    var lo=mn-span*4/65536, hi=mx+span*4/65536;
+    if (!(hi>lo)){ lo=mn-1; hi=mn+1; }
+    var q=quantize(v,16,lo,hi);
+    var nm=names&&names[cc]?String(names[cc]):('CH'+(idx+1));
+    var un=units&&units[cc]&&!isNum(units[cc])?normUnit(units[cc]):'V';
+    return makeChannel({ name:nm, unit:un, color:PALETTE[idx%PALETTE.length], dt:dt, t0:t0, raw:q.raw, scale:q.scale, offset:q.offset, bits:16, probe:{label:'CSV のまま',factor:1} });
+  });
+  return { meta:{ source:'csv'+(opt.name?(': '+opt.name):''), capturedAt:null, note:note.concat(warn).join(' / '), csv:{rows:n, cols:ncol, delim:delim||'空白', header:headers.length} }, channels:chs };
+}
+function toCSV(ds){
+  var chs=ds.channels, ch0=chs[0], out=['Time,'+chs.map(function(c){ return c.name; }).join(','), 's,'+chs.map(function(c){ return c.unit; }).join(',')];
+  for (var i=0;i<ch0.n;i++){ var t=ch0.t0+i*ch0.dt, r=[t.toPrecision(10)]; for (var k=0;k<chs.length;k++){ r.push(i<chs[k].n?phys(chs[k],i).toPrecision(8):''); } out.push(r.join(',')); }
+  return out.join('\n')+'\n';
+}
+
+// ---------- 間引きピラミッド（2 のべきごとの min/max） ----------
+function buildPyramid(raw){
+  var n=raw.length, Ctor=raw.constructor, levels=[{min:raw,max:raw}], len=n, cur=levels[0];
+  while (len>1){
+    var m=(len+1)>>1, mn=new Ctor(m), mx=new Ctor(m), a=cur.min, b=cur.max, full=len>>1;
+    for (var j=0;j<full;j++){ var i=j<<1, x=a[i], y=a[i+1], p=b[i], q=b[i+1]; mn[j]=x<y?x:y; mx[j]=p>q?p:q; }
+    if (m>full){ mn[full]=a[len-1]; mx[full]=b[len-1]; }
+    cur={min:mn,max:mx}; levels.push(cur); len=m;
+  }
+  return { n:n, levels:levels };
+}
+// [a,b) の真の min/max（区間木と同じ歩き方：端の半端な要素だけ拾って一段ずつ上がる）
+function rangeMinMax(P, a, b, out){
+  var lo=Infinity, hi=-Infinity, k=0, L, v;
+  if (a<0) a=0; if (b>P.n) b=P.n;
+  while (a<b){
+    L=P.levels[k];
+    if (a&1){ v=L.min[a]; if (v<lo) lo=v; v=L.max[a]; if (v>hi) hi=v; a++; }
+    if (b&1){ b--; v=L.min[b]; if (v<lo) lo=v; v=L.max[b]; if (v>hi) hi=v; }
+    a>>=1; b>>=1; k++;
+  }
+  out[0]=lo; out[1]=hi; return out;
+}
+
+// ---------- 基本の測定 ----------
+function stats(ch, i0, i1){
+  var r=ch.raw, n=i1-i0; if (n<=0) return null;
+  var sum=0, mn=Infinity, mx=-Infinity, i, x;
+  for (i=i0;i<i1;i++){ x=r[i]; sum+=x; if (x<mn) mn=x; if (x>mx) mx=x; }
+  var mr=sum/n, ss=0;
+  for (i=i0;i<i1;i++){ x=r[i]-mr; ss+=x*x; }
+  var s=ch.scale, o=ch.offset, a=mn*s+o, b=mx*s+o, mean=mr*s+o, ac=Math.sqrt(ss/n)*Math.abs(s);
+  var lo=Math.min(a,b), hi=Math.max(a,b);
+  return { n:n, min:lo, max:hi, pp:hi-lo, mean:mean, acrms:ac, rms:Math.sqrt(mean*mean+ac*ac) };
+}
+// 立ち上がりのゼロ交差（中央値 mid、ヒステリシス ±h）。返す値は小数の添字。
+// 交差の時刻：「mid-h より下に居た最後の点」から「mid+h を越えた最初の点」までの点に直線を最小二乗で当て、mid を切る所。
+// リプルは帯の中で上下に振れるが、直線当てはめで平均されるので、基本波の交差を返す。
+function crossings(ch, i0, i1, opt){
+  opt=opt||{}; var st=opt.st||stats(ch,i0,i1); if (!st || !(st.pp>0)) return { list:[], mid:NaN, h:NaN };
+  var mid=opt.level!=null?opt.level:(st.max+st.min)/2, h=(opt.hyst!=null?opt.hyst:0.1)*st.pp;
+  var lowT=mid-h, highT=mid+h, r=ch.raw, s=ch.scale, o=ch.offset, state=0, lastLow=-1, list=[];
+  for (var i=i0;i<i1;i++){
+    var v=r[i]*s+o;
+    if (v<lowT){ state=-1; lastLow=i; }
+    else if (v>highT && state===-1){
+      // 1〜2 点だけ跳ねるグリッチ（スパイク）は交差にしない：越えた後の 2 点も中央値より上に居ること
+      var hold=true; for (var q=1;q<=2;q++){ if (i+q>=i1 || r[i+q]*s+o<=mid){ hold=false; break; } }
+      if (hold){ list.push(fitCross(ch,lastLow,i,mid)); state=1; }
+    } else if (v>highT && state!==-1) state=1;
+  }
+  return { list:list, mid:mid, h:h };
+}
+function fitCross(ch, j0, j1, level){
+  var r=ch.raw, s=ch.scale, o=ch.offset, n=j1-j0+1;
+  if (n<=2){ var a=r[j0]*s+o, b=r[j1]*s+o; return j0+(level-a)/(b-a)*(j1-j0); }
+  var Sk=0, Skk=0, Sx=0, Skx=0;
+  for (var k=0;k<n;k++){ var x=r[j0+k]*s+o; Sk+=k; Skk+=k*k; Sx+=x; Skx+=k*x; }
+  var den=n*Skk-Sk*Sk, m=(n*Skx-Sk*Sx)/den, c=(Sx-m*Sk)/n;
+  if (!(m>0)) return j0+(j1-j0)/2;
+  var kk=(level-c)/m; if (kk<0) kk=0; if (kk>n-1) kk=n-1;
+  return j0+kk;
+}
+function frequency(ch, i0, i1, opt){
+  var c=crossings(ch,i0,i1,opt), L=c.list;
+  if (L.length<2) return { f:null, period:null, cycles:0, crossings:L, mid:c.mid, h:c.h };
+  var T=(L[L.length-1]-L[0])*ch.dt/(L.length-1);
+  return { f:1/T, period:T, cycles:L.length-1, crossings:L, mid:c.mid, h:c.h };
+}
+// 4 パラメータ正弦当てはめ（IEEE Std 1057 の方式）：x ≈ A cos ωτ + B sin ωτ + C、ω も Gauss-Newton で詰める
+function solveN(M, y){
+  var n=y.length, a=M.map(function(r){ return r.slice(); }), b=y.slice();
+  for (var c=0;c<n;c++){
+    var p=c; for (var r=c+1;r<n;r++) if (Math.abs(a[r][c])>Math.abs(a[p][c])) p=r;
+    if (Math.abs(a[p][c])<1e-300) return null;
+    var t=a[c]; a[c]=a[p]; a[p]=t; var tb=b[c]; b[c]=b[p]; b[p]=tb;
+    for (var r2=c+1;r2<n;r2++){ var f=a[r2][c]/a[c][c]; if (!f) continue; for (var k=c;k<n;k++) a[r2][k]-=f*a[c][k]; b[r2]-=f*b[c]; }
+  }
+  var x=new Array(n); for (var i=n-1;i>=0;i--){ var s=b[i]; for (var j=i+1;j<n;j++) s-=a[i][j]*x[j]; x[i]=s/a[i][i]; }
+  return x;
+}
+function sineFit(ch, i0, i1, f0){
+  var r=ch.raw, s=ch.scale, o=ch.offset, dt=ch.dt, ic=(i0+i1-1)/2, w=2*Math.PI*f0, A=0, B=0, Cc=0, it, i;
+  for (it=0; it<12; it++){
+    var four=it>0, m=four?4:3, M=[], y=[], k, l;
+    for (k=0;k<m;k++){ M.push(new Array(m).fill(0)); y.push(0); }
+    var g=new Array(4);
+    for (i=i0;i<i1;i++){
+      var tau=(i-ic)*dt, ph=w*tau, c=Math.cos(ph), sn=Math.sin(ph), x=r[i]*s+o;
+      g[0]=c; g[1]=sn; g[2]=1; if (four) g[3]=tau*(B*c-A*sn);
+      for (k=0;k<m;k++){ var gk=g[k]; y[k]+=gk*x; for (l=k;l<m;l++) M[k][l]+=gk*g[l]; }
+    }
+    for (k=0;k<m;k++) for (l=0;l<k;l++) M[k][l]=M[l][k];
+    var sol=solveN(M,y); if (!sol) break;
+    A=sol[0]; B=sol[1]; Cc=sol[2];
+    if (four){ var dw=sol[3]; if (!isFinite(dw) || Math.abs(dw)>0.2*w) break; w+=dw; if (Math.abs(dw)<1e-12*w) break; }
+  }
+  return { A:A, B:B, C:Cc, amp:Math.sqrt(A*A+B*B), f:w/(2*Math.PI), ic:ic };
+}
+// リプル p-p：範囲の波形から「DC＋基本波（周波数・振幅・位相を最小二乗で合わせた正弦）」を引いた残りの p-p
+function ripple(ch, i0, i1, fr){
+  var n=i1-i0; if (n<8) return null;
+  if (n>RIPPLE_MAX) return { pp:null, method:'範囲が長すぎ（'+RIPPLE_MAX.toExponential(0)+' 点まで）' };
+  fr=fr||frequency(ch,i0,i1);
+  var r=ch.raw, s=ch.scale, o=ch.offset, i, mn=Infinity, mx=-Infinity;
+  if (!fr.f){ var st=stats(ch,i0,i1); return { pp:st.pp, method:'基本波なし→DC だけ引いた', f:null }; }
+  var F=sineFit(ch,i0,i1,fr.f), w=2*Math.PI*F.f, dt=ch.dt;
+  for (i=i0;i<i1;i++){ var tau=(i-F.ic)*dt, ph=w*tau, e=r[i]*s+o-(F.A*Math.cos(ph)+F.B*Math.sin(ph)+F.C); if (e<mn) mn=e; if (e>mx) mx=e; }
+  return { pp:mx-mn, method:'DC＋基本波を引いた残り', f:F.f, amp:F.amp, dc:F.C };
+}
+// 立ち上がり時間（10–90%）：上下の水準は度数分布の山（最頻値）。オーバーシュートで 100% を取り違えないため
+function riseTime(ch, i0, i1){
+  var st=stats(ch,i0,i1); if (!st || !(st.pp>0)) return null;
+  var NB=256, hist=new Float64Array(NB), sum=new Float64Array(NB), r=ch.raw, s=ch.scale, o=ch.offset, i, b, v;
+  for (i=i0;i<i1;i++){ v=r[i]*s+o; b=Math.floor((v-st.min)/st.pp*NB); if (b>=NB) b=NB-1; if (b<0) b=0; hist[b]++; sum[b]+=v; }
+  var lb=0, ub=NB/2; for (b=0;b<NB/2;b++) if (hist[b]>hist[lb]) lb=b; for (b=NB/2;b<NB;b++) if (hist[b]>hist[ub]) ub=b;
+  var base=sum[lb]/hist[lb], top=sum[ub]/hist[ub], amp=top-base; if (!(amp>0)) return null;
+  // 段（二つの水準）があるか：上下の水準の ±10% 帯に点の 6 割以上。正弦（約 4 割）や三角（2 割）には「立ち上がり」を出さない
+  var inBand=0; for (i=i0;i<i1;i++){ v=r[i]*s+o; if (Math.abs(v-base)<=0.1*amp || Math.abs(v-top)<=0.1*amp) inBand++; }
+  if (inBand<0.6*(i1-i0)) return { base:base, top:top, tr:null, why:'段が無い' };
+  var L1=base+0.1*amp, L9=base+0.9*amp, prev=r[i0]*s+o, t10=null, j10=-1;
+  for (i=i0+1;i<i1;i++){
+    v=r[i]*s+o;
+    if (t10===null){ if (prev<L1 && v>=L1){ t10=(i-1)+(L1-prev)/(v-prev); j10=i; } }
+    else {
+      if (v<L1){ t10=null; }                       // 90% に届く前に戻った：やり直し
+      else if (prev<L9 && v>=L9){
+        var t90=(i-1)+(L9-prev)/(v-prev), mx=-Infinity, end=Math.min(i1, i+Math.max(50,Math.round((t90-t10)*20)));
+        for (var k=i;k<end;k++){ var u=r[k]*s+o; if (u>mx) mx=u; }
+        return { base:base, top:top, tr:(t90-t10)*ch.dt, t10:ch.t0+t10*ch.dt, t90:ch.t0+t90*ch.dt, overshoot:(mx-top)/amp };
+      }
+    }
+    prev=v;
+  }
+  return { base:base, top:top, tr:null };
+}
+function measure(ch, i0, i1){
+  var st=stats(ch,i0,i1); if (!st) return null;
+  var fr=frequency(ch,i0,i1,{st:st}), rp=ripple(ch,i0,i1,fr), rt=riseTime(ch,i0,i1), prms=null;
+  if (fr.cycles>=1){ var L=fr.crossings, a=Math.round(L[0]), b=Math.round(L[L.length-1]); var s2=stats(ch,a,b); prms=s2?s2.rms:null; }
+  return { stats:st, freq:fr, ripple:rp, rise:rt, periodRms:prms };
+}
+
+// ---------- 演算チャンネル ----------
+function sampleAt(ch, t){ var j=Math.round((t-ch.t0)/ch.dt); if (j<0) j=0; if (j>=ch.n) j=ch.n-1; return ch.raw[j]*ch.scale+ch.offset; }
+function mathChannel(op, A, B, N){
+  var n=A.n, out=new Float32Array(n), i, unit, name;
+  if (op==='mul' || op==='sub'){
+    if (!B) throw new Error('B が要る');
+    var same=(A.dt===B.dt && A.t0===B.t0 && A.n===B.n);
+    for (i=0;i<n;i++){ var a=A.raw[i]*A.scale+A.offset, b=same?B.raw[i]*B.scale+B.offset:sampleAt(B, A.t0+i*A.dt); out[i]=op==='mul'?a*b:a-b; }
+    if (op==='mul'){ var us=[A.unit,B.unit].sort().join(''); unit=(us==='AV')?'W':(A.unit+'·'+B.unit); name=A.name+'×'+B.name; }
+    else { unit=A.unit===B.unit?A.unit:(A.unit+'−'+B.unit); name=A.name+'−'+B.name; }
+  } else if (op==='avg'){
+    N=Math.max(1,Math.round(N||1)); var pre=new Float64Array(n+1);
+    for (i=0;i<n;i++) pre[i+1]=pre[i]+(A.raw[i]*A.scale+A.offset);
+    var h=Math.floor(N/2);
+    for (i=0;i<n;i++){ var a0=Math.max(0,i-h), a1=Math.min(n,a0+N); a0=Math.max(0,a1-N); out[i]=(pre[a1]-pre[a0])/(a1-a0); }
+    unit=A.unit; name='avg'+N+'('+A.name+')';
+  } else throw new Error('知らない演算 '+op);
+  return makeChannel({ name:name, unit:unit, color:'#ff9b54', dt:A.dt, t0:A.t0, raw:out, scale:1, offset:0, bits:null, probe:{label:'演算',factor:1}, math:{op:op, n:N||null} });
+}
+
+// ---------- 電力（整数周期で区切る） ----------
+function meanProduct(V, I, ta, tb){
+  var ia=Math.round((ta-V.t0)/V.dt), ib=Math.round((tb-V.t0)/V.dt); if (ia<0) ia=0; if (ib>V.n) ib=V.n; if (ib<=ia) return null;
+  var same=(V.dt===I.dt && V.t0===I.t0), s=0;
+  for (var i=ia;i<ib;i++){ var v=V.raw[i]*V.scale+V.offset, c=same?I.raw[i]*I.scale+I.offset:sampleAt(I, V.t0+i*V.dt); s+=v*c; }
+  return s/(ib-ia);
+}
+function statsT(ch, ta, tb){ var ia=Math.round((ta-ch.t0)/ch.dt), ib=Math.round((tb-ch.t0)/ch.dt); if (ia<0) ia=0; if (ib>ch.n) ib=ch.n; return stats(ch,ia,ib); }
+// roles: {vin, iin, vout, iout}（チャンネル。無い所は null）。区切り：Vin の立ち上がり交差の最初〜最後＝ K 周期
+function power(roles, ta, tb){
+  var V=roles.vin, I=roles.iin, ref=V||I||roles.vout; if (!ref) return null;
+  var ir=idxRange(ref,ta,tb), fr=frequency(ref,ir[0],ir[1]), res={ f:fr.f, K:0, cut:false, ta:ta, tb:tb };
+  if (fr.cycles>=1){ var L=fr.crossings; res.ta=ref.t0+L[0]*ref.dt; res.tb=ref.t0+L[L.length-1]*ref.dt; res.K=fr.cycles; res.cut=true; }
+  var a=res.ta, b=res.tb;
+  if (V && I){
+    var sv=statsT(V,a,b), si=statsT(I,a,b); res.Pin=meanProduct(V,I,a,b); res.Vin_rms=sv.rms; res.Iin_rms=si.rms; res.Sin=sv.rms*si.rms; res.PF=res.Pin/res.Sin;
+    res.Pin_raw=meanProduct(V,I,ta,tb);   // 切り出し無し（端数のまま）
+  }
+  if (roles.vout && roles.iout){
+    res.Pout=meanProduct(roles.vout,roles.iout,a,b); res.Vout_mean=statsT(roles.vout,a,b).mean; res.Iout_mean=statsT(roles.iout,a,b).mean;
+    res.Pout_raw=meanProduct(roles.vout,roles.iout,ta,tb);
+    if (res.Pin) { res.eta=res.Pout/res.Pin; res.eta_raw=res.Pout_raw/res.Pin_raw; }
+  }
+  return res;
+}
+
+// ---------- FFT（自前：基数 2 と、2 のべきでない点数用の Bluestein） ----------
+var twCache={};
+function twiddles(n){ if (twCache[n]) return twCache[n]; var c=new Float64Array(n/2), s=new Float64Array(n/2); for (var k=0;k<n/2;k++){ c[k]=Math.cos(2*Math.PI*k/n); s[k]=-Math.sin(2*Math.PI*k/n); } var keys=Object.keys(twCache); if (keys.length>6) twCache={}; return (twCache[n]={c:c,s:s}); }
+function fft2(re, im){
+  var n=re.length, i, j, k, t;
+  if (n&(n-1)) throw new Error('fft2: 2 のべきでない');
+  for (i=1,j=0;i<n;i++){ var bit=n>>1; for (;j&bit;bit>>=1) j^=bit; j^=bit; if (i<j){ t=re[i]; re[i]=re[j]; re[j]=t; t=im[i]; im[i]=im[j]; im[j]=t; } }
+  var T=twiddles(n);
+  for (var size=2; size<=n; size<<=1){
+    var half=size>>1, st=n/size;
+    for (i=0;i<n;i+=size) for (k=0;k<half;k++){
+      var wr=T.c[k*st], wi=T.s[k*st], a=i+k, b=a+half, xr=re[b]*wr-im[b]*wi, xi=re[b]*wi+im[b]*wr;
+      re[b]=re[a]-xr; im[b]=im[a]-xi; re[a]+=xr; im[a]+=xi;
+    }
+  }
+}
+function fftAny(re, im){
+  var n=re.length; if (!(n&(n-1))) { fft2(re,im); return 'radix-2'; }
+  var M=1; while (M<2*n-1) M<<=1;
+  var wr=new Float64Array(n), wi=new Float64Array(n), k;
+  for (k=0;k<n;k++){ var q=(k*k)%(2*n), a=Math.PI*q/n; wr[k]=Math.cos(a); wi[k]=-Math.sin(a); }   // w_k = e^{-iπk²/n}
+  var ar=new Float64Array(M), ai=new Float64Array(M), br=new Float64Array(M), bi=new Float64Array(M);
+  for (k=0;k<n;k++){ ar[k]=re[k]*wr[k]-im[k]*wi[k]; ai[k]=re[k]*wi[k]+im[k]*wr[k]; }
+  br[0]=wr[0]; bi[0]=-wi[0]; for (k=1;k<n;k++){ br[k]=br[M-k]=wr[k]; bi[k]=bi[M-k]=-wi[k]; }
+  fft2(ar,ai); fft2(br,bi);
+  for (k=0;k<M;k++){ var xr=ar[k]*br[k]-ai[k]*bi[k], xi=ar[k]*bi[k]+ai[k]*br[k]; ar[k]=xr; ai[k]=-xi; }  // 掛けて共役（逆変換の下ごしらえ）
+  fft2(ar,ai);
+  for (k=0;k<n;k++){ var cr=ar[k]/M, ci=-ai[k]/M; re[k]=cr*wr[k]-ci*wi[k]; im[k]=cr*wi[k]+ci*wr[k]; }
+  return 'Bluestein';
+}
+function dft(re, im){ var n=re.length, R=new Float64Array(n), I=new Float64Array(n); for (var k=0;k<n;k++){ var sr=0, si=0; for (var j=0;j<n;j++){ var a=-2*Math.PI*((k*j)%n)/n; sr+=re[j]*Math.cos(a)-im[j]*Math.sin(a); si+=re[j]*Math.sin(a)+im[j]*Math.cos(a); } R[k]=sr; I[k]=si; } return {re:R, im:I}; }
+// 窓（周期型＝DFT-even）。flattop は MATLAB flattopwin と同じ 5 項の係数
+var WINDOWS={
+  rect:{ label:'矩形', a:[1], lobe:1 },
+  hann:{ label:'ハン', a:[0.5,0.5], lobe:3 },
+  flattop:{ label:'フラットトップ', a:[0.21557895,0.41663158,0.277263158,0.083578947,0.006947368], lobe:5 }
+};
+function windowArr(name, n){ var a=WINDOWS[name].a, w=new Float64Array(n); for (var i=0;i<n;i++){ var s=0, x=2*Math.PI*i/n; for (var k=0;k<a.length;k++) s+=(k&1?-1:1)*a[k]*Math.cos(k*x); w[i]=s; } return w; }
+// 振幅スペクトル（片側・実効値）。正弦がビンに乗っていれば、窓によらずその実効値になる：
+//   amp[k] = |X_k|·√2 / Σw（k=1..N/2-1）、amp[0] = |X_0|/Σw（DC）、N 偶数のとき amp[N/2] = |X|/Σw
+function spectrum(ch, i0, i1, win){
+  win=win||'hann'; var N=i1-i0, trunc=false; if (N>MAX_FFT){ N=MAX_FFT; trunc=true; } if (N<8) return null;
+  var w=windowArr(win,N), re=new Float64Array(N), im=new Float64Array(N), sw=0, sw2=0, r=ch.raw, s=ch.scale, o=ch.offset;
+  for (var i=0;i<N;i++){ var x=r[i0+i]*s+o; re[i]=x*w[i]; sw+=w[i]; sw2+=w[i]*w[i]; }
+  var method=fftAny(re,im), half=Math.floor(N/2), amp=new Float64Array(half+1);
+  for (var k=0;k<=half;k++){ var m=Math.sqrt(re[k]*re[k]+im[k]*im[k]); amp[k]=(k===0||(k===half&&N%2===0))?m/sw:m*Math.SQRT2/sw; }
+  return { amp:amp, N:N, df:1/(N*ch.dt), fs:1/ch.dt, trunc:trunc, method:method, win:win, CG:sw/N, ENBW:N*sw2/(sw*sw), lobe:WINDOWS[win].lobe, unit:ch.unit, i0:i0 };
+}
+function specPeak(sp, kmin){
+  var a=sp.amp, b=Math.max(1,kmin||1); for (var k=b+1;k<a.length;k++) if (a[k]>a[b]) b=k;
+  var f=b*sp.df;
+  if (b>0 && b<a.length-1 && a[b-1]>0 && a[b+1]>0){ var l=Math.log(a[b-1]), c=Math.log(a[b]), r=Math.log(a[b+1]), d=l-2*c+r; if (d<0) f=(b+0.5*(l-r)/d)*sp.df; }
+  return { k:b, f:f, amp:a[b] };
+}
+// 帯のエネルギーから実効値：A_rms = sqrt( Σ_{主ローブ} amp² / ENBW )。ビンから外れても窓によらず振幅が出る
+function bandRms(sp, fc){
+  var kc=Math.round(fc/sp.df), W=sp.lobe, e=0;
+  for (var k=Math.max(1,kc-W); k<=Math.min(sp.amp.length-1,kc+W); k++) e+=sp.amp[k]*sp.amp[k];
+  return Math.sqrt(e/sp.ENBW);
+}
+function harmonics(sp, f0, nh){
+  nh=nh||10; var out=[], fN=sp.fs/2, ok=f0/sp.df>=2*sp.lobe+1;
+  for (var h=1;h<=nh;h++){ var fc=h*f0; if (fc>fN-sp.lobe*sp.df) break; out.push({ h:h, f:fc, rms:bandRms(sp,fc) }); }
+  var s2=0; for (var j=1;j<out.length;j++) s2+=out[j].rms*out[j].rms;
+  return { list:out, thd:(ok&&out.length>1)?Math.sqrt(s2)/out[0].rms:null, resolved:ok };
+}
+
+// ---------- デモ波形 ----------
+function tri(u){ var f=u-Math.floor(u); return 1-4*Math.abs(f-0.5); }   // 周期 1、±1、tri(0)=-1
+// 1：電源（PFC 風）。真の値は「整数周期で平均した」解析値
+function demoPower(o){
+  o=o||{}; var fs=o.fs||10e6, T=o.T||0.05, n=Math.round(T*fs), dt=1/fs, rand=mulberry32(o.seed||7), g=gaussGen(rand), NZ=o.noiseLsb==null?0.3:o.noiseLsb;
+  var f=50, Vrms=100, Vpk=Vrms*Math.SQRT2, th0=-0.35, Arv=2, fsw=65000, Irms=4, Ipk=Irms*Math.SQRT2, phi=0.15, Ari=0.3, Vo=380, Aro=4, R=400;
+  var spec=[ {name:'Vin',unit:'V',lo:-200,hi:200,probe:{label:'×100',factor:100}}, {name:'Iin',unit:'A',lo:-8,hi:8,probe:{label:'0.1 V/A',factor:10}},
+             {name:'Vout',unit:'V',lo:370,hi:390,probe:{label:'×100',factor:100}}, {name:'Iout',unit:'A',lo:0.92,hi:0.98,probe:{label:'1 V/A',factor:1}} ];
+  var Q=spec.map(function(s){ return quantizer(12,s.lo,s.hi); }), raws=spec.map(function(){ return new Int16Array(n); });
+  for (var i=0;i<n;i++){
+    var t=i*dt, w=2*Math.PI*f*t+th0, u=fsw*t, vo=Vo+Aro*Math.sin(2*Math.PI*2*f*t-1.0);
+    var v=[ Vpk*Math.sin(w)+Arv*tri(u), Ipk*Math.sin(w-phi)+Ari*tri(u+0.25), vo, vo/R ];
+    for (var c=0;c<4;c++) raws[c][i]=Q[c].q(v[c]+NZ*Q[c].scale*g());
+  }
+  var chs=spec.map(function(s,c){ return makeChannel({ name:s.name, unit:s.unit, color:PALETTE[c], dt:dt, t0:0, raw:raws[c], scale:Q[c].scale, offset:Q[c].offset, bits:12, probe:s.probe }); });
+  var Vr=Math.sqrt(Vrms*Vrms+Arv*Arv/3), Ir=Math.sqrt(Irms*Irms+Ari*Ari/3), Pin=Vrms*Irms*Math.cos(phi), Pout=(Vo*Vo+Aro*Aro/2)/R;
+  return { meta:{ source:'demo:1 電源（PFC 風の合成）', capturedAt:null, roles:{vin:0,iin:1,vout:2,iout:3},
+    note:'Vin 100 Vrms 50 Hz＋65 kHz 三角リプル ±2 V／Iin 4 Arms 位相遅れ 0.15 rad＋リプル ±0.3 A（Vin のリプルと 1/4 周期ずれ）／Vout 380 V＋100 Hz ±4 V／Iout＝Vout/400 Ω。12bit 量子化＋雑音 0.3 LSB。'+(n)+' 点/ch・'+(fs/1e6)+' MSa/s',
+    truth:{ f:f, Vin_rms:Vr, Iin_rms:Ir, Pin:Pin, Sin:Vr*Ir, PF:Pin/(Vr*Ir), cosphi:Math.cos(phi), Vin_ripple_pp:2*Arv, Vout_mean:Vo, Vout_ripple_pp:2*Aro, Iout_mean:Vo/R, Pout:Pout, eta:Pout/Pin } },
+    channels:chs };
+}
+// 2：立ち上がりエッジ（2 次系のステップ応答＝リンギング）。真の 10–90% はノイズ無しの式を 1 ps 刻みで解いた値
+function step2(tau, zeta, wn){ if (tau<=0) return 0; var wd=wn*Math.sqrt(1-zeta*zeta); return 1-Math.exp(-zeta*wn*tau)*(Math.cos(wd*tau)+zeta/Math.sqrt(1-zeta*zeta)*Math.sin(wd*tau)); }
+function riseTruth(zeta, wn){ var t10=null, t90=null; for (var t=0;t<50e-9;t+=1e-12){ var y=step2(t,zeta,wn); if (t10===null && y>=0.1) t10=t; if (y>=0.9){ t90=t; break; } } return t90-t10; }
+function demoEdge(o){
+  o=o||{}; var dt=1e-10, n=4000, V=3.3, t1=100e-9, t2=300e-9, wn=2*Math.PI*180e6, Z=[0.25,0.7], rand=mulberry32(11), g=gaussGen(rand);
+  var Qz=quantizer(12,-2.5,6), chs=[];
+  for (var c=0;c<2;c++){ var raw=new Int16Array(n);
+    for (var i=0;i<n;i++){ var t=i*dt, y=V*(step2(t-t1,Z[c],wn)-step2(t-t2,Z[c],wn)); raw[i]=Qz.q(y+0.5*Qz.scale*g()); }
+    chs.push(makeChannel({ name:c?'CLK ばねGND':'CLK 長いGND', unit:'V', color:PALETTE[c], dt:dt, t0:0, raw:raw, scale:Qz.scale, offset:Qz.offset, bits:12, probe:{label:'×10',factor:10} }));
+  }
+  return { meta:{ source:'demo:2 立ち上がりエッジ（合成）', capturedAt:null, note:'3.3 V パルス。2 次系（fn 180 MHz、ζ=0.25 と 0.7）のステップ応答。サンプリング 10 GSa/s は合成のための値（入門機によくある 1.25 GSa/s より細かい）',
+    truth:{ tr:[riseTruth(Z[0],wn), riseTruth(Z[1],wn)], overshoot:[Math.exp(-Math.PI*Z[0]/Math.sqrt(1-Z[0]*Z[0])), Math.exp(-Math.PI*Z[1]/Math.sqrt(1-Z[1]*Z[1]))], top:V, base:0 } }, channels:chs };
+}
+// 3：1000 万点の長い記録（速さの確認用）。CH1 に 1 点だけのスパイクを 5 本埋める
+function demoLong(o){
+  o=o||{}; var n=o.n||10000000, dt=1e-7, rand=mulberry32(5), g=gaussGen(rand), Q1=quantizer(12,-2,2), Q2=quantizer(12,-1.2,1.2);
+  var r1=new Int16Array(n), r2=new Int16Array(n), i, spikes=[];
+  for (i=0;i<n;i++){ var t=i*dt; r1[i]=Q1.q(Math.sin(2*Math.PI*50*t)+0.02*tri(65000*t)+0.3*Q1.scale*g());
+    var ph=t%0.01; r2[i]=Q2.q((ph<0.001?0.8*Math.sin(2*Math.PI*200e3*t)*Math.sin(Math.PI*ph/0.001):0)+0.5*Q2.scale*g()); }
+  for (var k=0;k<5;k++){ var j=Math.floor(rand()*n); r1[j]=Q1.q(1.5+0.3*rand()); spikes.push(j); }   // 包絡（±1 V）の外へ 1 点だけ
+  return { meta:{ source:'demo:3 1000 万点（合成）', capturedAt:null, note:n+' 点/ch・10 MSa/s・1 s。CH1 には 1 点だけのスパイクが 5 本（全体表示でも見えるはず）', spikes:spikes },
+    channels:[ makeChannel({name:'Sine+spike',unit:'V',color:PALETTE[0],dt:dt,t0:0,raw:r1,scale:Q1.scale,offset:Q1.offset,bits:12,probe:{label:'×10',factor:10}}),
+               makeChannel({name:'Burst',unit:'V',color:PALETTE[1],dt:dt,t0:0,raw:r2,scale:Q2.scale,offset:Q2.offset,bits:12,probe:{label:'×10',factor:10}}) ] };
+}
+function demo(k){ k=String(k||'1'); if (k==='2') return demoEdge(); if (k==='3') return demoLong(); return demoPower(); }
+
+// ---------- 表示用 ----------
+function nice125(x){ if (!(x>0)) return 1; var e=Math.floor(Math.log10(x)), f=x/Math.pow(10,e), m=f<=1?1:f<=2?2:f<=5?5:10; return m*Math.pow(10,e); }
+var PFX={'-15':'f','-12':'p','-9':'n','-6':'µ','-3':'m','0':'','3':'k','6':'M','9':'G','12':'T'};
+function fmtSI(v, unit, sig){
+  if (v==null || !isFinite(v)) return '—'; sig=sig||4; unit=unit||'';
+  if (v===0) return '0 '+unit;
+  var a=Math.abs(v), e=Math.floor(Math.log10(a)/3)*3; if (e<-15) e=-15; if (e>12) e=12;
+  var m=v/Math.pow(10,e), d=Math.max(0, sig-1-Math.floor(Math.log10(Math.abs(m))));
+  var s=m.toFixed(d); if (Math.abs(+s)>=1000 && e<12){ e+=3; m=v/Math.pow(10,e); d=Math.max(0,sig-1-Math.floor(Math.log10(Math.abs(m)))); s=m.toFixed(d); }
+  return s+' '+PFX[String(e)]+unit;
+}
+
+return { FORMAT:FORMAT, MAX_FFT:MAX_FFT, RIPPLE_MAX:RIPPLE_MAX, PALETTE:PALETTE, WINDOWS:WINDOWS,
+  mulberry32:mulberry32, gaussGen:gaussGen, makeChannel:makeChannel, phys:phys, quantizer:quantizer, quantize:quantize, setProbe:setProbe, timeEnd:timeEnd, idxRange:idxRange,
+  bytesToB64:bytesToB64, b64ToBytes:b64ToBytes, int16ToB64:int16ToB64, b64ToInt16:b64ToInt16, serialize:serialize, deserialize:deserialize, fromWire:fromWire,
+  parseCSV:parseCSV, toCSV:toCSV, normUnit:normUnit, buildPyramid:buildPyramid, rangeMinMax:rangeMinMax,
+  stats:stats, crossings:crossings, frequency:frequency, sineFit:sineFit, ripple:ripple, riseTime:riseTime, measure:measure,
+  mathChannel:mathChannel, meanProduct:meanProduct, power:power,
+  fft2:fft2, fftAny:fftAny, dft:dft, windowArr:windowArr, spectrum:spectrum, specPeak:specPeak, bandRms:bandRms, harmonics:harmonics,
+  tri:tri, step2:step2, riseTruth:riseTruth, demoPower:demoPower, demoEdge:demoEdge, demoLong:demoLong, demo:demo, nice125:nice125, fmtSI:fmtSI };
+})();
+</script>
+<script id="ui">
+// ===== ui：画面・操作。データは SCOPE の型でだけ受け取る（入口＝loadDataset 一つ） =====
+(function(){
+'use strict';
+var C=SCOPE, $=function(s){ return document.querySelector(s); };
+function qp(k){ var m=new RegExp('[?&]'+k+'=([^&#]*)').exec(location.search); return m?decodeURIComponent(m[1]):null; }
+function showErr(msg){ var e=$('#err'); e.textContent='エラー: '+msg; e.classList.remove('hidden'); }
+window.addEventListener('error', function(ev){ showErr(ev.message||String(ev)); });
+var msgTimer=null;
+function say(t, keep){ var e=$('#msg'); e.textContent=t; e.classList.remove('hidden'); clearTimeout(msgTimer); if (!keep) msgTimer=setTimeout(function(){ e.classList.add('hidden'); }, 6000); }
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+var fmt=C.fmtSI;
+var LAD=[0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,100000];
+
+var S={ ds:null, pyr:[], vs:[], sel:0, t0:0, t1:1, T0:0, T1:1, layout:'split', gz:1, curT:null, curV:null, range:'zoom', tab:'meas',
+  fftWin:'flattop', fftDb:true, fftLog:true, fv:null, spec:null, roles:{vin:-1,iin:-1,vout:-1,iout:-1}, dirty:true, ovDirty:true, drawMs:0, meas:null, pw:null, pyrMs:0, mathDefs:[] };
+var cvO=$('#cvOv'), cvZ=$('#cvZm'), cvF=$('#cvFft'), ovCache=document.createElement('canvas');
+var FONT_MONO=getComputedStyle(document.body).getPropertyValue('--mono'), FONT_SANS=getComputedStyle(document.body).getPropertyValue('--sans'), sizeDirty=true;
+var DPR=function(){ return Math.min(window.devicePixelRatio||1, 2); };
+
+// ---------- 入口：どこから来たデータも、ここ一つを通る ----------
+function loadDataset(ds, keepView){
+  if (!ds || !ds.channels || !ds.channels.length) throw new Error('チャンネルが無い');
+  var t=performance.now();
+  S.ds=ds; S.pyr=ds.channels.map(function(ch){ return C.buildPyramid(ch.raw); }); S.pyrMs=performance.now()-t;
+  S.vs=ds.channels.map(function(ch,i){ return initView(i); });
+  S.T0=Infinity; S.T1=-Infinity; ds.channels.forEach(function(ch){ S.T0=Math.min(S.T0,ch.t0); S.T1=Math.max(S.T1,C.timeEnd(ch)); });
+  if (!(S.T1>S.T0)) S.T1=S.T0+ds.channels[0].dt;
+  S.t0=S.T0; S.t1=S.T1; S.sel=0; S.curT=null; S.curV=null; S.fv=null; S.spec=null;
+  var r=ds.meta&&ds.meta.roles, n=ds.channels.length;
+  S.roles = r ? {vin:r.vin, iin:r.iin, vout:r.vout, iout:r.iout} : (n>=4?{vin:0,iin:1,vout:2,iout:3}:{vin:0,iin:n>1?1:-1,vout:-1,iout:-1});
+  $('#demoSel').value=/^demo:(\d)/.test((ds.meta&&ds.meta.source)||'')?RegExp.$1:'';
+  var src=(ds.meta&&ds.meta.source)||'?', pts=ds.channels.map(function(c){ return c.n; });
+  $('#src').textContent=src+' ・ '+n+'ch × '+Math.max.apply(null,pts).toLocaleString()+' 点'+(ds.meta&&ds.meta.capturedAt?' ・ '+ds.meta.capturedAt:'');
+  $('#src').title=(ds.meta&&ds.meta.note)||'';
+  var clip=ds.channels.filter(function(c){ return c.clipped; }); if (clip.length) say('振り切れ（クリップ）あり: '+clip.map(function(c){ return c.name; }).join(', '));
+  buildChannelPanel(); invalidate(true); scheduleMeas();
+}
+function initView(i){
+  var ch=S.ds.channels[i], P=S.pyr[i], top=P.levels[P.levels.length-1], a=top.min[0]*ch.scale+ch.offset, b=top.max[0]*ch.scale+ch.offset;
+  var mn=Math.min(a,b), mx=Math.max(a,b), pp=mx-mn;
+  var base=C.nice125(pp>0?pp/6:(Math.abs(mn)>0?Math.abs(mn)/4:1)), ref=(mx+mn)/2;
+  return { show:true, zoom:1, mid:ref, base:base, ref:ref, min:mn, max:mx };
+}
+function chs(){ return S.ds?S.ds.channels:[]; }
+function visList(){ var o=[]; S.vs.forEach(function(v,i){ if (v.show) o.push(i); }); return o; }
+function vdiv(i){ return S.vs[i].base/(S.vs[i].zoom*S.gz); }
+function zoomOf(i){ return S.vs[i].zoom*S.gz; }
+function invalidate(ov){ S.dirty=true; if (ov) S.ovDirty=true; }
+
+// ---------- 配置（device px） ----------
+function plotRect(cv, small){ var d=DPR(), l=(small?8:60)*d, r=8*d, t=(small?4:6)*d, b=(small?16:20)*d; return { x:l, y:t, w:Math.max(10,cv.width-l-r), h:Math.max(10,cv.height-t-b), d:d }; }
+function lanesFor(pr, list, layout){
+  var o={}; if (layout==='overlay'){ list.forEach(function(i){ o[i]={ y:pr.y, h:pr.h, cy:pr.y+pr.h/2 }; }); return o; }
+  var n=list.length||1, h=pr.h/n; list.forEach(function(i,k){ o[i]={ y:pr.y+k*h, h:h, cy:pr.y+k*h+h/2 }; }); return o;
+}
+// 大きさは窓が変わった時だけ測る（毎フレーム測ると、直前の DOM 書き換えで同期レイアウトが走って遅くなる）
+function sizeCanvas(cv){ if (!sizeDirty && cv.width>20) return false; var r=cv.parentNode.getBoundingClientRect(), d=DPR(), w=Math.max(20,Math.round(r.width*d)), h=Math.max(20,Math.round(r.height*d)); if (cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; return true; } return false; }
+function xOfT(pr,t,t0,t1){ return pr.x+(t-t0)/(t1-t0)*pr.w; }
+function tOfX(pr,x,t0,t1){ return t0+(x-pr.x)/pr.w*(t1-t0); }
+
+// ---------- 描画 ----------
+var OUT=[0,0];
+function drawTrace(ctx, i, pr, lane, t0, t1, mid, vd, color){
+  var ch=S.ds.channels[i], P=S.pyr[i], dt=ch.dt, s=ch.scale, o=ch.offset, W=Math.floor(pr.w), span=t1-t0, k=lane.h/8/vd, cy=lane.cy, d=pr.d;
+  function Y(v){ var y=cy-(v-mid)*k; return y<-1e6?-1e6:(y>1e6?1e6:y); }
+  ctx.save(); ctx.beginPath(); ctx.rect(pr.x, lane.y, pr.w, lane.h); ctx.clip(); ctx.fillStyle=color; ctx.strokeStyle=color;
+  var a=(t0-ch.t0)/dt, step=span/dt/W, mode;
+  if (step>=1.5){
+    mode='minmax'; var plo=null, phi=null;
+    for (var x=0;x<W;x++){
+      var ia=Math.ceil(a+x*step), ib=Math.ceil(a+(x+1)*step); if (ia<0) ia=0; if (ib>ch.n) ib=ch.n; if (ib<=ia){ plo=null; continue; }
+      C.rangeMinMax(P, ia, ib, OUT); var lo=OUT[0]*s+o, hi=OUT[1]*s+o; if (s<0){ var q=lo; lo=hi; hi=q; }
+      var dl=lo, dh=hi; if (plo!==null){ if (dl>phi) dl=phi; if (dh<plo) dh=plo; } plo=lo; phi=hi;
+      var yt=Y(dh), yb=Y(dl); ctx.fillRect(pr.x+x, yt, 1, Math.max(1, yb-yt));
+    }
+  } else {
+    mode='line'; var i0=Math.max(0,Math.floor(a)-1), i1=Math.min(ch.n-1,Math.ceil(a+span/dt)+1), pxs=pr.w/(span/dt);
+    ctx.lineWidth=Math.max(1,1.3*d); ctx.beginPath();
+    for (var j=i0;j<=i1;j++){ var X=xOfT(pr,ch.t0+j*dt,t0,t1), Yv=Y(ch.raw[j]*s+o); if (j===i0) ctx.moveTo(X,Yv); else ctx.lineTo(X,Yv); }
+    ctx.stroke();
+    if (pxs>=6){ mode='dots'; var r=Math.max(1.5,1.6*d); for (j=i0;j<=i1;j++){ ctx.fillRect(xOfT(pr,ch.t0+j*dt,t0,t1)-r, Y(ch.raw[j]*s+o)-r, 2*r, 2*r); } }
+  }
+  ctx.restore(); return mode;
+}
+function drawGrid(ctx, pr, lanes, list, divsY){
+  ctx.fillStyle='#0d0d0c'; ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.lineWidth=1; var d=pr.d;
+  for (var gx=0; gx<=10; gx++){ var x=Math.round(pr.x+gx*pr.w/10)+0.5; ctx.strokeStyle=gx===5?'#3b372f':'#262420'; ctx.beginPath(); ctx.moveTo(x,pr.y); ctx.lineTo(x,pr.y+pr.h); ctx.stroke(); }
+  var seen={};
+  list.forEach(function(i){ var L=lanes[i], key=L.y+':'+L.h; if (seen[key]) return; seen[key]=1;
+    for (var g=0; g<=divsY; g++){ var y=Math.round(L.y+g*L.h/divsY)+0.5; ctx.strokeStyle=(g===divsY/2)?'#3b372f':'#262420'; ctx.beginPath(); ctx.moveTo(pr.x,y); ctx.lineTo(pr.x+pr.w,y); ctx.stroke(); }
+    ctx.strokeStyle='#4a453b'; ctx.beginPath(); ctx.moveTo(pr.x,Math.round(L.y+L.h)+0.5); ctx.lineTo(pr.x+pr.w,Math.round(L.y+L.h)+0.5); ctx.stroke();
+  });
+  ctx.strokeStyle='#4a453b'; ctx.strokeRect(pr.x+0.5,pr.y+0.5,pr.w-1,pr.h-1);
+}
+function timeLabels(ctx, pr, t0, t1, every){
+  var d=pr.d, step=(t1-t0)/10, e=Math.floor(Math.log10(Math.abs(step))/3)*3; if (e>0) e=0; if (e<-12) e=-12;
+  var u=Math.pow(10,e), dec=Math.max(0,Math.min(6,1-Math.floor(Math.log10(step/u)))), pf={'-12':'p','-9':'n','-6':'µ','-3':'m','0':''}[String(e)];
+  ctx.fillStyle='#a39a88'; ctx.font=(10*d)+'px '+FONT_MONO; ctx.textBaseline='top';
+  for (var g=0; g<=10; g+=every){ var t=t0+g*step, s=(t/u).toFixed(dec)+(g===0?' '+pf+'s':''); ctx.textAlign=g===0?'left':(g===10?'right':'center'); ctx.fillText(s, pr.x+g*pr.w/10, pr.y+pr.h+3*d); }
+}
+function renderOverviewCache(){
+  var w=cvO.width, h=cvO.height; ovCache.width=w; ovCache.height=h; var ctx=ovCache.getContext('2d'), pr=plotRect(cvO,true), list=visList(), L=lanesFor(pr,list,'split');
+  drawGrid(ctx, pr, L, list, 2);
+  list.forEach(function(i){ var v=S.vs[i]; drawTrace(ctx, i, pr, L[i], S.T0, S.T1, v.ref, v.base*8/7, chs()[i].color); });   // 全体は段の 7/8 に収める
+  timeLabels(ctx, pr, S.T0, S.T1, pr.w/pr.d<500?5:1);
+  var d=pr.d; ctx.font=(10*d)+'px '+FONT_SANS; ctx.textBaseline='top'; ctx.textAlign='left';
+  list.forEach(function(i){ ctx.fillStyle=chs()[i].color; ctx.fillText(chs()[i].name, pr.x+4*d, L[i].y+2*d); });
+  S.ovDirty=false; S.ovGeom={pr:pr, L:L};
+}
+function frameRect(){
+  var g=S.ovGeom; if (!g) return null; var pr=g.pr, x0=xOfT(pr,S.t0,S.T0,S.T1), x1=xOfT(pr,S.t1,S.T0,S.T1), i=S.sel, v=S.vs[i], L=g.L[i];
+  var y0=L?L.y:pr.y, y1=L?L.y+L.h:pr.y+pr.h;
+  if (L && v){ var zl=lanesFor(plotRect(cvZ),visList(),S.layout)[i], half=zl?(zl.h/2)/(zl.h/8)*vdiv(i):4*vdiv(i), k=L.h/8/(v.base*8/7);
+    y0=L.cy-(v.mid+half-v.ref)*k; y1=L.cy-(v.mid-half-v.ref)*k; }
+  return { x0:x0, x1:x1, y0:y0, y1:y1, lane:L, pr:pr };
+}
+function drawOverview(){
+  if (sizeCanvas(cvO)) S.ovDirty=true; if (S.ovDirty) renderOverviewCache();
+  var ctx=cvO.getContext('2d'); ctx.drawImage(ovCache,0,0); var f=frameRect(); if (!f) return; var d=f.pr.d, pr=f.pr;
+  ctx.fillStyle='rgba(0,0,0,.45)'; ctx.fillRect(pr.x,pr.y,Math.max(0,f.x0-pr.x),pr.h); ctx.fillRect(f.x1,pr.y,Math.max(0,pr.x+pr.w-f.x1),pr.h);
+  var lt=f.lane?f.lane.y:pr.y, lb=f.lane?f.lane.y+f.lane.h:pr.y+pr.h, yt=Math.max(lt,Math.min(f.y0,f.y1)), yb=Math.min(lb,Math.max(f.y0,f.y1));
+  var x0=Math.max(pr.x,f.x0), x1=Math.min(pr.x+pr.w,f.x1); if (x1-x0<3*d){ var c=(x0+x1)/2; x0=c-1.5*d; x1=c+1.5*d; }
+  ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=1*d; ctx.strokeRect(x0, pr.y+0.5, x1-x0, pr.h-1);
+  ctx.strokeStyle='#ffffff'; ctx.lineWidth=1.6*d; ctx.strokeRect(x0, yt, x1-x0, Math.max(2*d,yb-yt));
+  S.frame={x0:x0,x1:x1,y0:yt,y1:yb};
+}
+function drawZoom(){
+  sizeCanvas(cvZ); var ctx=cvZ.getContext('2d'), pr=plotRect(cvZ), list=visList(), L=lanesFor(pr,list,S.layout), d=pr.d;
+  drawGrid(ctx, pr, L, list, 8); var modes={};
+  // LSB のはしご：選んだチャンネルで 1 LSB が 6 px 以上に開いたら、ADC の段を薄く引く（12bit の段差が見える所）
+  var sel=S.sel, ch=chs()[sel];
+  if (S.vs[sel] && S.vs[sel].show && ch.bits && L[sel]){ var lane=L[sel], k=lane.h/8/vdiv(sel), lsbPx=Math.abs(ch.scale)*k;
+    if (lsbPx>=6){ var v=S.vs[sel], vt=v.mid+(lane.cy-lane.y)/k, vb=v.mid-(lane.y+lane.h-lane.cy)/k, r0=Math.ceil((Math.min(vt,vb)-ch.offset)/ch.scale), r1=Math.floor((Math.max(vt,vb)-ch.offset)/ch.scale);
+      if (r1-r0<400){ ctx.save(); ctx.strokeStyle='rgba(217,138,43,.16)'; ctx.lineWidth=1; for (var r=r0;r<=r1;r++){ var y=Math.round(lane.cy-(r*ch.scale+ch.offset-v.mid)*k)+0.5; ctx.beginPath(); ctx.moveTo(pr.x,y); ctx.lineTo(pr.x+pr.w,y); ctx.stroke(); } ctx.restore(); S.lsbShown=lsbPx; } } else S.lsbShown=0; }
+  var order=list.filter(function(i){ return i!==sel; }); if (list.indexOf(sel)>=0) order.push(sel);   // 選んだのを最後（上）に
+  order.forEach(function(i){ modes[i]=drawTrace(ctx, i, pr, L[i], S.t0, S.t1, S.vs[i].mid, vdiv(i), chs()[i].color); });
+  S.zmMode=modes;
+  // 縦の目盛り（各段：中心と上下。選んだ段は 1 目盛りごと）
+  var mono=FONT_MONO;
+  ctx.font=(10*d)+'px '+mono; ctx.textAlign='right'; ctx.textBaseline='middle';
+  list.forEach(function(i){ var lane=L[i], v=S.vs[i], vd=vdiv(i), c=chs()[i], each=(i===sel && lane.h/8>=18*d)?1:3; ctx.fillStyle=c.color;
+    if (S.layout==='overlay' && i!==sel) return;
+    var g0=S.layout==='overlay'?-4:-3;
+    for (var g=g0; g<=-g0; g+=each){ var y=lane.cy-g*lane.h/8; ctx.fillText(axisLabel(v.mid+g*vd, vd, c.unit), pr.x-4*d, y); }
+  });
+  ctx.textAlign='left'; ctx.textBaseline='top'; ctx.font=(11*d)+'px '+mono;
+  list.forEach(function(i,k){ var lane=L[i], c=chs()[i], txt=c.name+'  '+fmt(vdiv(i),c.unit+'/div',3)+'  ×'+fmtZ(zoomOf(i)); ctx.fillStyle=c.color;
+    var ty=S.layout==='overlay'?pr.y+4*d+k*14*d:lane.y+3*d; ctx.fillText(txt, pr.x+6*d, ty); });
+  timeLabels(ctx, pr, S.t0, S.t1, pr.w/d<520?5:1);
+  // カーソル
+  ctx.save(); ctx.setLineDash([5*d,4*d]); ctx.lineWidth=1*d;
+  if (S.curT){ ['a','b'].forEach(function(k2,j){ var x=xOfT(pr,S.curT[k2],S.t0,S.t1); ctx.strokeStyle=j?'#d98a2b':'#f0c27a'; ctx.beginPath(); ctx.moveTo(x,pr.y); ctx.lineTo(x,pr.y+pr.h); ctx.stroke(); ctx.fillStyle=ctx.strokeStyle; ctx.fillText(j?'T2':'T1', x+3*d, pr.y+pr.h-14*d); }); }
+  if (S.curV && L[sel]){ var lane2=L[sel], k3=lane2.h/8/vdiv(sel); ['a','b'].forEach(function(k2,j){ var y=lane2.cy-(S.curV[k2]-S.vs[sel].mid)*k3; ctx.strokeStyle=j?'#4f9b98':'#8fd0cc'; ctx.beginPath(); ctx.moveTo(pr.x,y); ctx.lineTo(pr.x+pr.w,y); ctx.stroke(); ctx.fillStyle=ctx.strokeStyle; ctx.fillText(j?'V2':'V1', pr.x+pr.w-22*d, y+2*d); }); }
+  ctx.restore();
+  S.zmGeom={pr:pr, L:L};
+}
+// 目盛りの数字：1 目盛りの大きさが読み分けられるだけの桁
+function axisLabel(v, vd, unit){ var sig=Math.ceil(Math.log10(Math.max(Math.abs(v),vd)/vd))+2; if (sig<3) sig=3; if (sig>7) sig=7; return fmt(Math.abs(v)<vd*1e-6?0:v, unit, sig).replace(' ',''); }
+function fmtZ(z){ return z>=10?String(Math.round(z)):(z>=1?(+z.toFixed(2)).toString():(+z.toPrecision(2)).toString()); }
+
+// ---------- 情報バー（canvas の下を流れる） ----------
+function updateInfo(){
+  if (!S.ds) return; var span=S.t1-S.t0, full=S.T1-S.T0, h=[];
+  h.push('<span class="rd">'+fmt(S.t0,'s',5)+' 〜 '+fmt(S.t1,'s',5)+'</span>');
+  h.push('<span class="rd">'+fmt(span/10,'s/div',3)+'</span><span class="rd">横 ×'+fmtZ(full/span)+'</span>');
+  var mm=S.zmMode&&S.zmMode[S.sel]; if (mm) h.push('<span>'+({minmax:'min–max 間引き',line:'折れ線',dots:'折れ線＋点'})[mm]+(S.lsbShown?' ・LSB の段を表示':'')+'</span>');
+  h.push('<span class="grp">全ch 縦 <button data-gz="-1">÷</button><span class="rd">×'+fmtZ(S.gz)+'</span><button data-gz="1">×</button></span>');
+  visList().forEach(function(i){ var c=chs()[i]; h.push('<span class="chip'+(i===S.sel?' sel':'')+'" data-sel="'+i+'"><i style="background:'+c.color+'"></i>'+esc(c.name)+' '+fmt(vdiv(i),c.unit+'/div',3)+' ×'+fmtZ(zoomOf(i))+' 中心 '+fmt(S.vs[i].mid,c.unit,5)+'</span>'); });
+  h.push('<span class="grp"><button id="bCT" class="'+(S.curT?'on':'')+'">時間カーソル</button><button id="bCV" class="'+(S.curV?'on':'')+'">電圧カーソル</button></span>');
+  if (S.curT){ var dT=S.curT.b-S.curT.a; h.push('<span class="rd">T1 '+fmt(S.curT.a,'s',5)+'  T2 '+fmt(S.curT.b,'s',5)+'  Δt '+fmt(dT,'s',4)+'  1/Δt '+fmt(1/Math.abs(dT),'Hz',4)+'</span>');
+    var vals=visList().map(function(i){ var c=chs()[i]; return esc(c.name)+' '+fmt(C.phys(c,clampIdx(c,S.curT.b))-C.phys(c,clampIdx(c,S.curT.a)),c.unit,4); }); h.push('<span class="rd">T2−T1: '+vals.join('  ')+'</span>'); }
+  if (S.curV){ var u=chs()[S.sel].unit; h.push('<span class="rd">V1 '+fmt(S.curV.a,u,5)+'  V2 '+fmt(S.curV.b,u,5)+'  ΔV '+fmt(S.curV.b-S.curV.a,u,4)+'</span>'); }
+  h.push('<span class="rd" style="color:var(--faint)">描画 '+S.drawMs.toFixed(1)+' ms</span>');
+  var s=h.join(''); if (s!==S.infoHtml){ $('#info').innerHTML=s; S.infoHtml=s; }
+  $('#ovLab').textContent=fmt(S.T1-S.T0,'s',4)+' ・白枠＝拡大の範囲（ドラッグで移動、端で伸縮。縦は選んだチャンネル）';
+  $('#zmLab').textContent='ホイール＝横  Shift＋ホイール＝縦（そのチャンネル）  Alt＋ホイール＝全ch 縦  ドラッグ＝移動  ダブルクリック＝戻す';
+}
+function clampIdx(c,t){ var j=Math.round((t-c.t0)/c.dt); return j<0?0:(j>=c.n?c.n-1:j); }
+$('#info').addEventListener('click', function(e){
+  var b=e.target.closest('[data-gz]'); if (b){ stepGlobal(+b.dataset.gz); return; }
+  var c=e.target.closest('[data-sel]'); if (c){ selectCh(+c.dataset.sel); return; }
+  if (e.target.id==='bCT') toggleCurT(); if (e.target.id==='bCV') toggleCurV();
+});
+
+function render(){
+  if (!S.ds) return; var t=performance.now();
+  drawOverview(); drawZoom(); if (S.tab==='fft') drawFft(); sizeDirty=false;
+  S.drawMs=performance.now()-t; updateInfo();
+}
+function loop(){ if (S.dirty){ S.dirty=false; render(); } requestAnimationFrame(loop); }
+window.addEventListener('resize', function(){ sizeDirty=true; invalidate(true); });
+if (window.ResizeObserver) new ResizeObserver(function(){ sizeDirty=true; invalidate(true); }).observe($('#scopes'));
+
+// ---------- 視野の操作 ----------
+function minSpan(){ var m=Infinity; chs().forEach(function(c){ m=Math.min(m,c.dt); }); return 8*m; }
+function setTime(a,b){
+  var full=S.T1-S.T0, span=b-a; if (span<minSpan()) { var c=(a+b)/2; span=minSpan(); a=c-span/2; b=c+span/2; } if (span>full){ span=full; a=S.T0; b=S.T1; }
+  if (a<S.T0){ b+=S.T0-a; a=S.T0; } if (b>S.T1){ a-=b-S.T1; b=S.T1; } S.t0=a; S.t1=b; invalidate(); scheduleMeas();
+}
+function zoomTimeAt(t, f){ setTime(t-(t-S.t0)/f, t+(S.t1-t)/f); }
+function setVZoom(i, z, anchorV){ var v=S.vs[i], old=vdiv(i); v.zoom=Math.max(0.05,Math.min(1e6,z)); if (anchorV!=null){ var nv=vdiv(i); v.mid=anchorV-(anchorV-v.mid)*nv/old; } invalidate(); buildChannelPanelLite(); }
+function ladStep(z, dir){ var k=0, b=Infinity; for (var j=0;j<LAD.length;j++){ var e=Math.abs(Math.log(LAD[j]/z)); if (e<b){ b=e; k=j; } } if (Math.abs(Math.log(LAD[k]/z))>0.01){ return dir>0?LAD.filter(function(x){ return x>z; })[0]||z:LAD.filter(function(x){ return x<z; }).pop()||z; } return LAD[Math.max(0,Math.min(LAD.length-1,k+dir))]; }
+function stepCh(i, dir, anchorV){ setVZoom(i, ladStep(S.vs[i].zoom, dir), anchorV); }
+function stepGlobal(dir){ S.gz=ladStep(S.gz,dir); invalidate(); buildChannelPanelLite(); }
+function resetView(){ S.t0=S.T0; S.t1=S.T1; S.gz=1; S.vs.forEach(function(v){ v.zoom=1; v.mid=v.ref; }); invalidate(); scheduleMeas(); buildChannelPanelLite(); }
+function selectCh(i){ if (i<0||i>=S.vs.length) return; S.sel=i; invalidate(); buildChannelPanelLite(); if (S.tab==='fft') scheduleMeas(); }
+function laneAt(y){ var g=S.zmGeom; if (!g) return S.sel; var best=S.sel; for (var k in g.L){ var L=g.L[k]; if (y>=L.y && y<L.y+L.h){ best=+k; if (S.layout==='split') return best; } } return S.layout==='overlay'?S.sel:best; }
+function valAt(i, y){ var L=S.zmGeom.L[i]; if (!L) return S.vs[i].mid; return S.vs[i].mid+(L.cy-y)/(L.h/8)*vdiv(i); }
+function toggleCurT(){ if (S.curT) S.curT=null; else { var s=S.t1-S.t0; S.curT={a:S.t0+s/3, b:S.t0+2*s/3}; } invalidate(); }
+function toggleCurV(){ if (S.curV) S.curV=null; else { var v=S.vs[S.sel], vd=vdiv(S.sel); S.curV={a:v.mid-1.5*vd, b:v.mid+1.5*vd}; } invalidate(); }
+
+// 拡大窓：マウスとタッチ（pointer events）
+var ptrs={}, drag=null;
+function evXY(cv,e){ var r=cv.getBoundingClientRect(), d=DPR(); return { x:(e.clientX-r.left)*d, y:(e.clientY-r.top)*d }; }
+cvZ.addEventListener('pointerdown', function(e){
+  if (!S.ds) return; try{ cvZ.setPointerCapture(e.pointerId); }catch(_){} var p=evXY(cvZ,e); ptrs[e.pointerId]=p; var ids=Object.keys(ptrs);
+  if (ids.length===2){ var a=ptrs[ids[0]], b=ptrs[ids[1]]; drag={ kind:'pinch', dx:Math.abs(a.x-b.x), dy:Math.abs(a.y-b.y), t0:S.t0, t1:S.t1, ch:S.sel, z:S.vs[S.sel].zoom, cx:(a.x+b.x)/2 }; return; }
+  var g=S.zmGeom, pr=g.pr, d=pr.d, tol=7*d;
+  if (S.curT){ for (var k of ['a','b']){ if (Math.abs(xOfT(pr,S.curT[k],S.t0,S.t1)-p.x)<tol){ drag={kind:'curT',k:k}; return; } } }
+  if (S.curV && g.L[S.sel]){ var L=g.L[S.sel], kk=L.h/8/vdiv(S.sel); for (var k2 of ['a','b']){ if (Math.abs(L.cy-(S.curV[k2]-S.vs[S.sel].mid)*kk-p.y)<tol){ drag={kind:'curV',k:k2}; return; } } }
+  var i=laneAt(p.y); if (i!==S.sel) selectCh(i);
+  drag={ kind:'pan', x:p.x, y:p.y, t0:S.t0, t1:S.t1, ch:i, mid:S.vs[i].mid };
+});
+cvZ.addEventListener('pointermove', function(e){
+  if (!drag) { if (S.zmGeom){ var p0=evXY(cvZ,e), pr0=S.zmGeom.pr, near=false; if (S.curT) ['a','b'].forEach(function(k){ if (Math.abs(xOfT(pr0,S.curT[k],S.t0,S.t1)-p0.x)<7*pr0.d) near='ew-resize'; }); cvZ.style.cursor=near||'grab'; } return; }
+  var p=evXY(cvZ,e); if (ptrs[e.pointerId]) ptrs[e.pointerId]=p; var g=S.zmGeom, pr=g.pr;
+  if (drag.kind==='pinch'){ var ids=Object.keys(ptrs); if (ids.length<2) return; var a=ptrs[ids[0]], b=ptrs[ids[1]], dx=Math.abs(a.x-b.x), dy=Math.abs(a.y-b.y);
+    if (drag.dx>40*pr.d && dx>10){ var f=dx/drag.dx, tc=tOfX(pr,drag.cx,drag.t0,drag.t1); setTime(tc-(tc-drag.t0)/f, tc+(drag.t1-tc)/f); }
+    if (drag.dy>40*pr.d && dy>10){ setVZoom(drag.ch, drag.z*dy/drag.dy, null); } return; }
+  if (drag.kind==='curT'){ S.curT[drag.k]=tOfX(pr,p.x,S.t0,S.t1); invalidate(); return; }
+  if (drag.kind==='curV'){ S.curV[drag.k]=valAt(S.sel,p.y); invalidate(); return; }
+  if (drag.kind==='pan'){ var dt=-(p.x-drag.x)/pr.w*(drag.t1-drag.t0); setTime(drag.t0+dt, drag.t1+dt); var L=g.L[drag.ch]; if (L){ S.vs[drag.ch].mid=drag.mid+(p.y-drag.y)/(L.h/8)*vdiv(drag.ch); invalidate(); } cvZ.style.cursor='grabbing'; }
+});
+function endPtr(e){ delete ptrs[e.pointerId]; if (Object.keys(ptrs).length===0){ if (drag && drag.kind==='pan') buildChannelPanelLite(); drag=null; } else if (drag&&drag.kind==='pinch') drag=null; }
+cvZ.addEventListener('pointerup', endPtr); cvZ.addEventListener('pointercancel', endPtr);
+cvZ.addEventListener('wheel', function(e){
+  if (!S.ds) return; e.preventDefault(); var p=evXY(cvZ,e), pr=S.zmGeom.pr, dl=e.deltaY||e.deltaX, dir=dl<0?1:-1;
+  if (e.altKey){ stepGlobal(dir); return; }
+  if (e.shiftKey){ var i=laneAt(p.y); if (i!==S.sel) selectCh(i); stepCh(i, dir, valAt(i,p.y)); return; }
+  zoomTimeAt(tOfX(pr,p.x,S.t0,S.t1), dir>0?1.25:0.8);
+}, {passive:false});
+cvZ.addEventListener('dblclick', resetView);
+
+// 全体の窓：白枠を動かす・伸ばす
+cvO.addEventListener('pointerdown', function(e){
+  if (!S.ds||!S.frame) return; try{ cvO.setPointerCapture(e.pointerId); }catch(_){} var p=evXY(cvO,e), f=S.frame, d=DPR(), tol=6*d, pr=S.ovGeom.pr, i=S.sel, v=S.vs[i];
+  var inY=p.y>=f.y0-tol && p.y<=f.y1+tol, inX=p.x>=f.x0-tol && p.x<=f.x1+tol, kind='move';
+  if (inY && Math.abs(p.x-f.x0)<tol) kind='left'; else if (inY && Math.abs(p.x-f.x1)<tol) kind='right';
+  else if (inX && Math.abs(p.y-f.y0)<tol) kind='top'; else if (inX && Math.abs(p.y-f.y1)<tol) kind='bottom';
+  else if (!(inX && inY)){ var tc=tOfX(pr,p.x,S.T0,S.T1), sp=S.t1-S.t0; setTime(tc-sp/2, tc+sp/2); var L=S.ovGeom.L[i]; if (L && p.y>=L.y && p.y<=L.y+L.h){ v.mid=v.ref+(L.cy-p.y)/(L.h/8/(v.base*8/7)); } invalidate(); }
+  drag={ kind:'ov-'+kind, x:p.x, y:p.y, t0:S.t0, t1:S.t1, mid:v.mid, zoom:v.zoom, h0:Math.max(2,f.y1-f.y0) };
+});
+cvO.addEventListener('pointermove', function(e){
+  var p=evXY(cvO,e), pr=S.ovGeom&&S.ovGeom.pr; if (!pr) return;
+  if (!drag || drag.kind.indexOf('ov-')!==0){ var f=S.frame, d=DPR(), c='pointer'; if (f){ var inY=p.y>=f.y0-6*d&&p.y<=f.y1+6*d, inX=p.x>=f.x0-6*d&&p.x<=f.x1+6*d; if (inY&&(Math.abs(p.x-f.x0)<6*d||Math.abs(p.x-f.x1)<6*d)) c='ew-resize'; else if (inX&&(Math.abs(p.y-f.y0)<6*d||Math.abs(p.y-f.y1)<6*d)) c='ns-resize'; else if (inX&&inY) c='move'; } cvO.style.cursor=c; return; }
+  var dtp=(S.T1-S.T0)/pr.w, i=S.sel, v=S.vs[i], L=S.ovGeom.L[i], k=L?L.h/8/(v.base*8/7):1;
+  if (drag.kind==='ov-move'){ var dt=(p.x-drag.x)*dtp; setTime(drag.t0+dt, drag.t1+dt); v.mid=drag.mid-(p.y-drag.y)/k; invalidate(); }
+  else if (drag.kind==='ov-left'){ setTime(Math.min(drag.t0+(p.x-drag.x)*dtp, S.t1-minSpan()), S.t1); }
+  else if (drag.kind==='ov-right'){ setTime(S.t0, Math.max(drag.t1+(p.x-drag.x)*dtp, S.t0+minSpan())); }
+  else if (drag.kind==='ov-top' || drag.kind==='ov-bottom'){ var nh=drag.h0+(drag.kind==='ov-top'?-(p.y-drag.y):(p.y-drag.y))*2; if (nh<2) nh=2; setVZoom(i, drag.zoom*drag.h0/nh, null); }
+});
+cvO.addEventListener('pointerup', function(e){ if (drag && drag.kind.indexOf('ov-')===0){ drag=null; buildChannelPanelLite(); } });
+cvO.addEventListener('wheel', function(e){ if (!S.ds) return; e.preventDefault(); var p=evXY(cvO,e), pr=S.ovGeom.pr, dl=e.deltaY||e.deltaX; zoomTimeAt(tOfX(pr,p.x,S.T0,S.T1), dl<0?1.25:0.8); }, {passive:false});
+cvO.addEventListener('dblclick', resetView);
+
+// キーボード
+document.addEventListener('keydown', function(e){
+  var tg=e.target.tagName; if (tg==='INPUT'||tg==='SELECT'||tg==='TEXTAREA'||!S.ds) return;
+  var sp=S.t1-S.t0, k=e.key, hit=true;
+  if (k==='ArrowLeft') setTime(S.t0-sp*0.1, S.t1-sp*0.1);
+  else if (k==='ArrowRight') setTime(S.t0+sp*0.1, S.t1+sp*0.1);
+  else if (k==='ArrowUp'&&e.shiftKey) stepCh(S.sel,1,S.vs[S.sel].mid);
+  else if (k==='ArrowDown'&&e.shiftKey) stepCh(S.sel,-1,S.vs[S.sel].mid);
+  else if (k==='ArrowUp'){ S.vs[S.sel].mid-=vdiv(S.sel); invalidate(); buildChannelPanelLite(); }
+  else if (k==='ArrowDown'){ S.vs[S.sel].mid+=vdiv(S.sel); invalidate(); buildChannelPanelLite(); }
+  else if (k==='+'||k==='=') zoomTimeAt((S.t0+S.t1)/2,1.25);
+  else if (k==='-') zoomTimeAt((S.t0+S.t1)/2,0.8);
+  else if (k==='0'||k==='Escape') resetView();
+  else if (/^[1-9]$/.test(k)) selectCh(+k-1);
+  else if (k==='t'||k==='T') toggleCurT();
+  else if (k==='v'||k==='V') toggleCurV();
+  else if (k==='f'||k==='F') location.hash='#fft';
+  else if (k==='m'||k==='M') location.hash='#meas';
+  else if (k==='p'||k==='P') location.hash='#power';
+  else hit=false;
+  if (hit) e.preventDefault();
+});
+
+// ---------- チャンネル欄 ----------
+var PROBES=[ {f:1,u:'V',l:'×1'},{f:10,u:'V',l:'×10'},{f:100,u:'V',l:'×100'},{f:1000,u:'V',l:'×1000'},
+             {f:1,u:'A',l:'1 V/A'},{f:10,u:'A',l:'0.1 V/A'},{f:100,u:'A',l:'0.01 V/A'},{f:0.1,u:'A',l:'10 V/A'} ];
+function buildChannelPanel(){
+  var h=[]; chs().forEach(function(c,i){
+    var opts=PROBES.map(function(p,k){ var on=(c.probe&&c.probe.factor===p.f&&c.unit===p.u); return '<option value="'+k+'"'+(on?' selected':'')+'>'+p.l+'</option>'; }).join('');
+    var known=PROBES.some(function(p){ return c.probe&&c.probe.factor===p.f&&c.unit===p.u; });
+    if (!known) opts='<option value="-1" selected>'+esc(c.probe?c.probe.label:'?')+'</option>'+opts;
+    h.push('<div class="chrow" data-i="'+i+'"><div class="l"><input type="checkbox" class="sh"'+(S.vs[i].show?' checked':'')+' title="表示">'+
+      '<input type="color" class="co" value="'+c.color+'"><input class="nm" value="'+esc(c.name)+'"><input class="un" value="'+esc(c.unit)+'" title="単位">'+
+      (c.math?'<span class="note">演算</span><button class="del" title="消す">✕</button>':'<label>プローブ</label><select class="pb" title="プローブ倍率（raw はそのまま、scale を付け替える）">'+opts+'</select>')+
+      (c.clipped?'<span class="clip">クリップ '+c.clipped+'点</span>':'')+'</div>'+
+      '<div class="l"><label>縦</label><button class="zd">÷</button><span class="z">×1</span><button class="zu">×</button>'+
+      '<label>位置</label><button class="pu" title="1 目盛り上へ">▲</button><button class="pd" title="1 目盛り下へ">▼</button><span class="vd"></span></div></div>');
+  });
+  $('#chList').innerHTML=h.join(''); buildChannelPanelLite(); fillSelects();
+}
+function buildChannelPanelLite(){
+  var rows=document.querySelectorAll('.chrow'); for (var r=0;r<rows.length;r++){ var i=+rows[r].dataset.i, c=chs()[i]; if (!c) continue;
+    rows[r].classList.toggle('sel', i===S.sel); rows[r].querySelector('.z').textContent='×'+fmtZ(zoomOf(i));
+    rows[r].querySelector('.vd').textContent=fmt(vdiv(i),c.unit+'/div',3)+' 中心 '+fmt(S.vs[i].mid,c.unit,4)+(c.bits?' ・'+c.bits+'bit 1LSB '+fmt(Math.abs(c.scale),c.unit,3):''); }
+}
+function fillSelects(){
+  var o=chs().map(function(c,i){ return '<option value="'+i+'">'+esc(c.name)+'</option>'; }).join(''), none='<option value="-1">（なし）</option>';
+  $('#mA').innerHTML=o; $('#mB').innerHTML=o; if (chs().length>1) $('#mB').value='1';
+  [['#rVin','vin'],['#rIin','iin'],['#rVout','vout'],['#rIout','iout']].forEach(function(p){ $(p[0]).innerHTML=none+o; $(p[0]).value=String(S.roles[p[1]]==null?-1:S.roles[p[1]]); });
+}
+$('#chList').addEventListener('click', function(e){
+  var row=e.target.closest('.chrow'); if (!row) return; var i=+row.dataset.i, cl=e.target.classList;
+  if (e.target.tagName!=='INPUT' && e.target.tagName!=='SELECT' && i!==S.sel) selectCh(i);
+  if (cl.contains('zu')) stepCh(i,1,S.vs[i].mid); else if (cl.contains('zd')) stepCh(i,-1,S.vs[i].mid);
+  else if (cl.contains('pu')){ S.vs[i].mid-=vdiv(i); invalidate(); buildChannelPanelLite(); }
+  else if (cl.contains('pd')){ S.vs[i].mid+=vdiv(i); invalidate(); buildChannelPanelLite(); }
+  else if (cl.contains('del')){ removeCh(i); }
+});
+$('#chList').addEventListener('change', function(e){
+  var row=e.target.closest('.chrow'); if (!row) return; var i=+row.dataset.i, c=chs()[i], cl=e.target.classList;
+  if (cl.contains('sh')){ S.vs[i].show=e.target.checked; invalidate(true); scheduleMeas(); }
+  else if (cl.contains('co')){ c.color=e.target.value; invalidate(true); scheduleMeas(); }
+  else if (cl.contains('nm')){ c.name=e.target.value; invalidate(true); fillSelects(); scheduleMeas(); }
+  else if (cl.contains('un')){ c.unit=e.target.value; invalidate(true); scheduleMeas(); }
+  else if (cl.contains('pb')){ var p=PROBES[+e.target.value]; if (!p) return; var r=C.setProbe(c,p.f,p.u,p.l), v=S.vs[i]; v.base*=r; v.mid*=r; v.ref*=r; v.min*=r; v.max*=r;
+    S.pyr[i]=S.pyr[i]; e.target.blur(); invalidate(true); buildChannelPanel(); scheduleMeas(); say(c.name+'：プローブ '+p.l+'（値を ×'+(+r.toPrecision(4))+'）'); }
+});
+function removeCh(i){ S.ds.channels.splice(i,1); S.pyr.splice(i,1); S.vs.splice(i,1); if (S.sel>=S.vs.length) S.sel=S.vs.length-1; ['vin','iin','vout','iout'].forEach(function(k){ if (S.roles[k]===i) S.roles[k]=-1; else if (S.roles[k]>i) S.roles[k]--; }); buildChannelPanel(); invalidate(true); scheduleMeas(); }
+$('#mAdd').addEventListener('click', function(){
+  try{ var op=$('#mOp').value, A=chs()[+$('#mA').value], B=chs()[+$('#mB').value], N=+$('#mN').value;
+    var t=performance.now(), m=C.mathChannel(op,A,op==='avg'?null:B,N); S.ds.channels.push(m); S.pyr.push(C.buildPyramid(m.raw)); S.vs.push(null); S.vs[S.vs.length-1]=initView(S.vs.length-1);
+    buildChannelPanel(); selectCh(S.vs.length-1); invalidate(true); scheduleMeas(); say('演算 '+m.name+' を追加（'+(performance.now()-t).toFixed(0)+' ms）');
+  }catch(err){ say('演算できない: '+err.message); }
+});
+[['#rVin','vin'],['#rIin','iin'],['#rVout','vout'],['#rIout','iout']].forEach(function(p){ $(p[0]).addEventListener('change', function(){ S.roles[p[1]]=+this.value; scheduleMeas(); }); });
+
+// ---------- 測定（拡大窓の範囲 or 全体）：止まってから計算 ----------
+var measTimer=null;
+function scheduleMeas(){ clearTimeout(measTimer); measTimer=setTimeout(computeAll, 140); }
+function measRange(){ return S.range==='all'?[S.T0,S.T1]:[S.t0,S.t1]; }
+var ROWS=[ ['最大','max'],['最小','min'],['p-p','pp'],['平均','mean'],['実効値（DC込）','rms'],['AC 実効値','acrms'],['実効値（整数周期）','prms'],['周波数','f'],['周期','T'],['リプル p-p','rip'],['立ち上がり 10–90%','tr'],['オーバーシュート','os'] ];
+function computeAll(){
+  if (!S.ds) return; var t=performance.now(), R=measRange(), res=[];
+  visList().forEach(function(i){ var c=chs()[i], ir=C.idxRange(c,R[0],R[1]); res.push({ i:i, n:ir[1]-ir[0], m:C.measure(c,ir[0],ir[1]) }); });
+  S.meas={ range:R, list:res, ms:performance.now()-t };
+  renderMeas();
+  if (S.tab==='power') computePower();
+  if (S.tab==='fft') computeFft();
+}
+function mval(m, key, c){
+  if (!m) return '—'; var st=m.stats, u=c.unit;
+  switch(key){
+    case 'max': return fmt(st.max,u,5); case 'min': return fmt(st.min,u,5); case 'pp': return fmt(st.pp,u,4); case 'mean': return fmt(st.mean,u,5);
+    case 'rms': return fmt(st.rms,u,5); case 'acrms': return fmt(st.acrms,u,5); case 'prms': return m.periodRms==null?'—':fmt(m.periodRms,u,5);
+    case 'f': return m.freq.f?fmt(m.freq.f,'Hz',5):'—'; case 'T': return m.freq.period?fmt(m.freq.period,'s',5):'—';
+    case 'rip': return m.ripple&&m.ripple.pp!=null?fmt(m.ripple.pp,u,4):'—';
+    case 'tr': return m.rise&&m.rise.tr?fmt(m.rise.tr,'s',4):'—'; case 'os': return m.rise&&m.rise.tr?(m.rise.overshoot*100).toFixed(1)+' %':'—';
+  } return '—';
+}
+function renderMeas(){
+  var M=S.meas; if (!M) return; var h=['<table class="mt"><thead><tr><th></th>'];
+  M.list.forEach(function(r){ var c=chs()[r.i]; h.push('<th style="color:'+c.color+'">'+esc(c.name)+'</th>'); }); h.push('</tr></thead><tbody>');
+  ROWS.forEach(function(rw){ h.push('<tr><td>'+rw[0]+'</td>'); M.list.forEach(function(r){ h.push('<td>'+mval(r.m,rw[1],chs()[r.i])+'</td>'); }); h.push('</tr>'); });
+  h.push('<tr><td>点数</td>'); M.list.forEach(function(r){ h.push('<td>'+r.n.toLocaleString()+'</td>'); }); h.push('</tr>');
+  h.push('<tr><td>周期数（交差）</td>'); M.list.forEach(function(r){ h.push('<td>'+(r.m?r.m.freq.cycles:'—')+'</td>'); }); h.push('</tr></tbody></table>');
+  var notes=M.list.filter(function(r){ return r.m&&r.m.ripple; }).map(function(r){ var rp=r.m.ripple, c=chs()[r.i]; return esc(c.name)+'：'+rp.method+(rp.f?'（当てはめ '+fmt(rp.f,'Hz',6)+'・振幅 '+fmt(rp.amp,c.unit,4)+'pk）':''); });
+  h.push('<div class="note" style="margin-top:4px">リプル：'+notes.join(' ／ ')+'</div>');
+  $('#measOut').innerHTML=h.join('');
+  $('#mTime').textContent=fmt(M.range[0],'s',5)+'〜'+fmt(M.range[1],'s',5)+' ・計算 '+M.ms.toFixed(0)+' ms';
+}
+$('#measDef').innerHTML=[
+  '<b>最大・最小・p-p・平均</b>：範囲の全点（間引き前の元データ）から。',
+  '<b>実効値（DC込）</b>＝√(平均² ＋ AC実効値²)。<b>AC 実効値</b>＝√(mean((x−平均)²))（2 回なめて桁落ちを避ける）。範囲の端は周期と関係ない。<b>実効値（整数周期）</b>は下の交差の最初〜最後で切った値。',
+  '<b>周波数</b>：中央値 (最大+最小)/2 に、±10%·p-p のヒステリシス。「下の閾値より下に居た最後の点」から「上の閾値を越えた最初の点」までに直線を最小二乗で当て、中央値を切る時刻＝立ち上がり交差。リプルは帯の中で何度も中央値を跨ぐが、直線当てはめで平均されるので基本波の交差になる。周波数＝(交差の数−1)／(最後−最初)。交差が 2 つ未満なら「—」。<span class="warn">限界：閾値は範囲で一定なので、ゆっくり動く土台（大きな正弦の斜面）に乗ったリプルを狭い窓で測ると、土台の傾きのぶん周期がずれる（デモ1 の山の肩で 65 kHz が約 1% 低く出る）。そのときはリプル行の「当てはめ」の周波数のほうが正しい。</span>',
+  '<b>リプル p-p</b>：範囲の波形から <b>DC＋基本波</b>を引いた残りの p-p。基本波は上の周波数を初期値に、振幅・位相・周波数を最小二乗で合わせた正弦（IEEE Std 1057 の 4 パラメータ法）。DC の出力電圧なら「基本波」は 100 Hz リプルそのものなので、残るのはスイッチングの細かいリプルと雑音（100 Hz のほうは p-p の行で見る）。p-p は外れ値に敏感なので、雑音と量子化のぶん少し大きく出る。',
+  '<b>立ち上がり</b>：下と上の水準を度数分布の山（最頻値）で決め（オーバーシュートを 100% と取り違えない）、範囲で最初の 10%→90% の通過を線形補間。<b>オーバーシュート</b>＝(直後の最大−上の水準)/振幅。'
+].join('<br>');
+$('#rZoom').addEventListener('click', function(){ S.range='zoom'; this.classList.add('on'); $('#rAll').classList.remove('on'); computeAll(); });
+$('#rAll').addEventListener('click', function(){ S.range='all'; this.classList.add('on'); $('#rZoom').classList.remove('on'); computeAll(); });
+
+// ---------- 電力 ----------
+function computePower(){
+  var R=measRange(), g=function(k){ var i=S.roles[k]; return (i!=null&&i>=0&&chs()[i])?chs()[i]:null; };
+  var roles={vin:g('vin'),iin:g('iin'),vout:g('vout'),iout:g('iout')}, t=performance.now(), p=C.power(roles,R[0],R[1]);
+  S.pw=p; $('#pRange').textContent=(S.range==='all'?'全体':'拡大窓')+' '+fmt(R[0],'s',4)+'〜'+fmt(R[1],'s',4);
+  if (!p){ $('#powOut').innerHTML='<div class="note warn">入力電圧か電流を割り当てて</div>'; return; }
+  var kv=function(a,b){ return '<span>'+a+'</span><span>'+b+'</span>'; }, h=['<div class="kv" style="margin-top:6px">'];
+  h.push(kv('周波数（入力電圧）', p.f?fmt(p.f,'Hz',6):'—'));
+  h.push(kv('区切り', p.cut?('<b>'+p.K+' 周期</b>  '+fmt(p.ta,'s',5)+'〜'+fmt(p.tb,'s',5)):'<span class="warn">1 周期に満たない→端数のまま</span>'));
+  if (p.Pin!=null){ h.push(kv('入力 Vrms', fmt(p.Vin_rms,roles.vin.unit,5))); h.push(kv('入力 Irms', fmt(p.Iin_rms,roles.iin.unit,5)));
+    h.push(kv('有効電力 Pin', '<span class="big">'+fmt(p.Pin,'W',5)+'</span>')); h.push(kv('皮相電力 S', fmt(p.Sin,'VA',5))); h.push(kv('力率 P/S', '<span class="big">'+p.PF.toFixed(4)+'</span>')); }
+  if (p.Pout!=null){ h.push(kv('出力 平均 V', fmt(p.Vout_mean,roles.vout.unit,5))); h.push(kv('出力 平均 I', fmt(p.Iout_mean,roles.iout.unit,5))); h.push(kv('出力電力 Pout', '<span class="big">'+fmt(p.Pout,'W',5)+'</span>')); }
+  if (p.eta!=null) h.push(kv('効率 η', '<span class="big">'+(p.eta*100).toFixed(2)+' %</span>'));
+  h.push('</div><div class="note" style="margin-top:8px">切り出し無し（範囲そのまま）だと：'+(p.Pin_raw!=null?'Pin '+fmt(p.Pin_raw,'W',5):'')+(p.eta_raw!=null?'、η '+(p.eta_raw*100).toFixed(2)+' %':'')+
+    (p.Pin_raw!=null&&p.Pin?'（差 '+((p.Pin_raw/p.Pin-1)*100).toFixed(2)+' %）':'')+'</div>');
+  var T=S.ds.meta&&S.ds.meta.truth; if (T&&T.Pin){ h.push('<div class="note" style="margin-top:4px">合成の真の値：Pin '+fmt(T.Pin,'W',5)+'・力率 '+T.PF.toFixed(4)+'・Pout '+fmt(T.Pout,'W',5)+'・η '+(T.eta*100).toFixed(2)+' %</div>'); }
+  h.push('<div class="note" style="color:var(--faint)">計算 '+(performance.now()-t).toFixed(0)+' ms</div>');
+  $('#powOut').innerHTML=h.join('');
+}
+
+// ---------- FFT ----------
+function computeFft(){
+  if (!S.ds) return; var R=measRange(), c=chs()[S.sel], ir=C.idxRange(c,R[0],R[1]), t=performance.now();
+  var sp=C.spectrum(c,ir[0],ir[1],S.fftWin); if (!sp){ S.spec=null; $('#fftOut').innerHTML='<div class="note warn">点が少なすぎる</div>'; invalidate(); return; }
+  sp.ms=performance.now()-t; sp.ch=S.sel; var pk=C.specPeak(sp), hm=C.harmonics(sp,pk.f,10); sp.pk=pk; sp.hm=hm; S.spec=sp;
+  if (!S.fv || S.fv.ch!==S.sel || S.fv.fs!==sp.fs) S.fv={ f0:S.fftLog?sp.df:0, f1:sp.fs/2, ch:S.sel, fs:sp.fs };
+  var u=c.unit, db=function(x){ return x>0?(20*Math.log10(x)).toFixed(2)+' dB'+u:'—'; }, h=['<div class="kv" style="margin-top:6px">'], kv=function(a,b){ h.push('<span>'+a+'</span><span>'+b+'</span>'); };
+  kv('チャンネル', '<span style="color:'+c.color+'">'+esc(c.name)+'</span>'); kv('点数 N', sp.N.toLocaleString()+'（'+(sp.method==='radix-2'?'2 のべき':'Bluestein・全点')+'）'+(sp.trunc?' <span class="warn">先頭 '+sp.N.toLocaleString()+' 点に切り詰め</span>':''));
+  kv('分解能 Δf', fmt(sp.df,'Hz',4)); kv('窓', C.WINDOWS[sp.win].label+'（CG '+sp.CG.toFixed(4)+'、ENBW '+sp.ENBW.toFixed(3)+' ビン）');
+  kv('ピーク', fmt(pk.f,'Hz',6)+'（放物線補間）'); kv('ピークの大きさ', fmt(pk.amp,u+'rms',5)+' ／ '+db(pk.amp));
+  if (hm.list.length) kv('基本波（帯のエネルギー）', fmt(hm.list[0].rms,u+'rms',5)+' ／ '+db(hm.list[0].rms));
+  if (!hm.resolved) kv('', '<span class="warn">基本波 '+fmt(pk.f,'Hz',3)+' が '+(pk.f/sp.df).toFixed(1)+' ビンしかない（'+C.WINDOWS[sp.win].label+'は高調波の分離に '+(2*sp.lobe+1)+' ビン要る）</span>');
+  kv('THD', hm.thd!=null?(hm.thd*100).toFixed(3)+' %（'+(hm.list.length-1)+' 次まで）':'<span class="warn">'+(hm.resolved?'高調波が無い':'分解能が足りない（範囲を長く）')+'</span>');
+  kv('計算', sp.ms.toFixed(0)+' ms'); h.push('</div>');
+  if (hm.list.length>1 && hm.resolved){ h.push('<table class="mt" style="margin-top:6px"><thead><tr><th>次数</th><th>周波数</th><th>実効値</th><th>dBc</th></tr></thead><tbody>');
+    hm.list.forEach(function(x){ h.push('<tr><td>H'+x.h+'</td><td>'+fmt(x.f,'Hz',5)+'</td><td>'+fmt(x.rms,u,4)+'</td><td>'+(x.h===1?'0':(20*Math.log10(x.rms/hm.list[0].rms)).toFixed(1))+'</td></tr>'); }); h.push('</tbody></table>'); }
+  $('#fftOut').innerHTML=h.join(''); invalidate();
+}
+function drawFft(){
+  sizeCanvas(cvF); var ctx=cvF.getContext('2d'), sp=S.spec, pr=plotRect(cvF), d=pr.d, mono=FONT_MONO;
+  ctx.fillStyle='#0d0d0c'; ctx.fillRect(0,0,cvF.width,cvF.height); if (!sp||!S.fv) return;
+  var c=chs()[sp.ch]||chs()[0], A=sp.amp, lg=S.fftLog, f0=Math.max(lg?sp.df*0.5:0,S.fv.f0), f1=S.fv.f1;
+  function X(f){ return lg?pr.x+(Math.log(f/f0)/Math.log(f1/f0))*pr.w:pr.x+(f-f0)/(f1-f0)*pr.w; }
+  function F(x){ return lg?f0*Math.exp((x-pr.x)/pr.w*Math.log(f1/f0)):f0+(x-pr.x)/pr.w*(f1-f0); }
+  var mx=0; for (var k=1;k<A.length;k++) if (A[k]>mx) mx=A[k];
+  var top, bot, Y;
+  if (S.fftDb){ top=Math.ceil(20*Math.log10(mx||1e-12)/10)*10+10; bot=top-160; Y=function(a){ var v=a>0?20*Math.log10(a):-400; return pr.y+(top-v)/(top-bot)*pr.h; }; }
+  else { top=C.nice125(mx*1.1||1); bot=0; Y=function(a){ return pr.y+(top-a)/top*pr.h; }; }
+  ctx.lineWidth=1; ctx.font=(10*d)+'px '+mono; ctx.fillStyle='#a39a88';
+  for (var g=0; g<=8; g++){ var y=Math.round(pr.y+g*pr.h/8)+0.5; ctx.strokeStyle='#262420'; ctx.beginPath(); ctx.moveTo(pr.x,y); ctx.lineTo(pr.x+pr.w,y); ctx.stroke(); ctx.textAlign='right'; ctx.textBaseline='middle';
+    ctx.fillText(S.fftDb?(top-g*(top-bot)/8).toFixed(0):fmt(top-g*top/8,'',3), pr.x-4*d, y); }
+  ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText(S.fftDb?'dB'+c.unit+'（rms）':c.unit+'rms', pr.x+4*d, pr.y+2*d);
+  ctx.textAlign='center';
+  if (lg){ for (var e=Math.floor(Math.log10(f0)); e<=Math.ceil(Math.log10(f1)); e++) for (var m=1;m<10;m++){ var f=m*Math.pow(10,e); if (f<f0||f>f1) continue; var x=Math.round(X(f))+0.5; ctx.strokeStyle=m===1?'#3b372f':'#201f1b'; ctx.beginPath(); ctx.moveTo(x,pr.y); ctx.lineTo(x,pr.y+pr.h); ctx.stroke(); if (m===1) ctx.fillText(fmt(f,'Hz',1), x, pr.y+pr.h+3*d); } }
+  else { for (var g2=0; g2<=10; g2++){ var x2=Math.round(pr.x+g2*pr.w/10)+0.5, ff=f0+g2*(f1-f0)/10; ctx.strokeStyle='#262420'; ctx.beginPath(); ctx.moveTo(x2,pr.y); ctx.lineTo(x2,pr.y+pr.h); ctx.stroke(); if (g2%2===0) ctx.fillText(fmt(ff,'Hz',3), x2, pr.y+pr.h+3*d); } }
+  ctx.save(); ctx.beginPath(); ctx.rect(pr.x,pr.y,pr.w,pr.h); ctx.clip(); ctx.fillStyle=c.color; ctx.strokeStyle=c.color;
+  var W=Math.floor(pr.w), py=null;
+  for (var x3=0;x3<W;x3++){ var ka=Math.ceil(F(pr.x+x3)/sp.df), kb=Math.ceil(F(pr.x+x3+1)/sp.df); if (ka<0) ka=0; if (kb>A.length) kb=A.length; if (kb<=ka){ continue; }
+    var hi=0, lo=Infinity; for (var j=ka;j<kb;j++){ if (A[j]>hi) hi=A[j]; if (A[j]<lo) lo=A[j]; } var yh=Y(hi), yl=Y(lo); if (py!==null){ if (yh>py) yh=py; if (yl<py) yl=py; } ctx.fillRect(pr.x+x3, yh, 1, Math.max(1,yl-yh)); py=Y(hi); }
+  // 点が粗いときは折れ線で
+  if ((f1-f0)/sp.df < pr.w/3 && !lg){ ctx.beginPath(); for (var k2=Math.max(0,Math.floor(f0/sp.df)); k2<=Math.min(A.length-1,Math.ceil(f1/sp.df)); k2++){ var xx=X(k2*sp.df), yy=Y(A[k2]); if (k2===Math.max(0,Math.floor(f0/sp.df))) ctx.moveTo(xx,yy); else ctx.lineTo(xx,yy); } ctx.lineWidth=1.2*d; ctx.stroke(); }
+  // 高調波とピークの印
+  if (sp.hm){ ctx.font=(10*d)+'px '+mono; sp.hm.list.forEach(function(hh){ if (hh.f<f0||hh.f>f1) return; if (hh.h>1 && !sp.hm.resolved) return; var x=X(hh.f), y=Y(hh.rms*1.0); ctx.fillStyle=hh.h===1?'#d4644b':'#d98a2b'; ctx.beginPath(); ctx.moveTo(x,y-4*d); ctx.lineTo(x-4*d,y-11*d); ctx.lineTo(x+4*d,y-11*d); ctx.closePath(); ctx.fill(); ctx.textAlign='center'; ctx.textBaseline='bottom'; ctx.fillText(hh.h===1?'H1':String(hh.h), x, y-12*d); }); }
+  if (sp.pk && sp.pk.f>=f0 && sp.pk.f<=f1){ var xp=X(sp.pk.f); ctx.strokeStyle='rgba(212,100,75,.5)'; ctx.setLineDash([3*d,3*d]); ctx.beginPath(); ctx.moveTo(xp,pr.y); ctx.lineTo(xp,pr.y+pr.h); ctx.stroke(); }
+  ctx.restore();
+  $('#fftLab').textContent=esc(c.name)+' ・ '+fmt(f0,'Hz',3)+'〜'+fmt(f1,'Hz',3)+' ・ ピーク '+fmt(sp.pk.f,'Hz',5)+' '+(sp.pk.amp>0?(20*Math.log10(sp.pk.amp)).toFixed(1):'—')+' dB'+c.unit+(sp.hm.thd!=null?' ・ THD '+(sp.hm.thd*100).toFixed(2)+' %':'');
+  S.fftGeom={pr:pr, X:X, F:F};
+}
+var fdrag=null;
+cvF.addEventListener('wheel', function(e){ if (!S.spec||!S.fftGeom) return; e.preventDefault(); var p=evXY(cvF,e), f=S.fftGeom.F(p.x), z=(e.deltaY||e.deltaX)<0?1.3:1/1.3, sp=S.spec, fv=S.fv;
+  if (S.fftLog){ var a=Math.log(fv.f0), b=Math.log(fv.f1), c=Math.log(f); fv.f0=Math.max(sp.df*0.5,Math.exp(c-(c-a)/z)); fv.f1=Math.min(sp.fs/2,Math.exp(c+(b-c)/z)); }
+  else { fv.f0=Math.max(0,f-(f-fv.f0)/z); fv.f1=Math.min(sp.fs/2,f+(fv.f1-f)/z); } if (fv.f1-fv.f0<sp.df*4) fv.f1=fv.f0+sp.df*4; invalidate(); }, {passive:false});
+cvF.addEventListener('pointerdown', function(e){ if (!S.fftGeom) return; try{ cvF.setPointerCapture(e.pointerId); }catch(_){} fdrag={x:evXY(cvF,e).x, f0:S.fv.f0, f1:S.fv.f1}; });
+cvF.addEventListener('pointermove', function(e){ if (!fdrag) return; var p=evXY(cvF,e), pr=S.fftGeom.pr, fr=(p.x-fdrag.x)/pr.w, sp=S.spec;
+  if (S.fftLog){ var r=Math.log(fdrag.f1/fdrag.f0)*fr, a=fdrag.f0/Math.exp(r), b=fdrag.f1/Math.exp(r); if (a>=sp.df*0.5&&b<=sp.fs/2){ S.fv.f0=a; S.fv.f1=b; } }
+  else { var df=(fdrag.f1-fdrag.f0)*fr, a2=fdrag.f0-df, b2=fdrag.f1-df; if (a2>=0&&b2<=sp.fs/2){ S.fv.f0=a2; S.fv.f1=b2; } } invalidate(); });
+cvF.addEventListener('pointerup', function(){ fdrag=null; });
+cvF.addEventListener('dblclick', function(){ if (S.spec){ S.fv=null; computeFft(); } });
+$('#fWin').addEventListener('change', function(){ S.fftWin=this.value; computeFft(); });
+$('#fScale').addEventListener('change', function(){ S.fftDb=this.value==='db'; invalidate(); });
+$('#fAx').addEventListener('change', function(){ S.fftLog=this.value==='log'; S.fv=null; computeFft(); });
+
+// ---------- タブ（#meas #power #fft #help で深リンク） ----------
+function applyHash(){
+  var t=(location.hash||'#meas').slice(1); if (['meas','power','fft','help'].indexOf(t)<0) t='meas'; S.tab=t;
+  var as=document.querySelectorAll('#tabs a'); for (var i=0;i<as.length;i++) as[i].classList.toggle('on', as[i].dataset.t===t);
+  ['meas','power','fft','help'].forEach(function(k){ $('#t-'+k).classList.toggle('hidden', k!==t); });
+  sizeDirty=true; $('#fftPane').classList.toggle('hidden', t!=='fft'); document.querySelector('.fftlab').classList.toggle('hidden', t!=='fft');
+  invalidate(true); if (S.ds){ if (t==='power') computePower(); if (t==='fft') computeFft(); }
+}
+window.addEventListener('hashchange', applyHash);
+$('#helpTxt').innerHTML=[
+  '<b>拡大窓</b>：ホイール＝横の拡大（マウスの所を中心に）／Shift＋ホイール＝そのチャンネルだけ縦（×1・2・5・10・20・50…、マウスの高さを中心に）／Alt＋ホイール＝全チャンネル一括で縦／ドラッグ＝時間と縦位置を同時に移動／ダブルクリック＝元に戻す。段の上でクリックするとそのチャンネルを選ぶ。タッチは 1 本指で移動、2 本指を横に開くと横、縦に開くと縦の拡大。',
+  '<b>全体の窓</b>：白い枠＝拡大窓の範囲（横＝時間、縦＝選んだチャンネルの見えている電圧の幅）。枠の中をドラッグで移動、左右の端で時間の伸縮、上下の端で縦の倍率。枠の外をクリックするとそこへ飛ぶ。',
+  '<b>キー</b>：← → 移動／+ − 横の拡大／↑ ↓ 選んだチャンネルの位置を 1 目盛り／Shift＋↑ ↓ 縦の倍率／1〜9 チャンネルを選ぶ／T 時間カーソル／V 電圧カーソル／0・Esc 戻す／M 測定・P 電力・F FFT。',
+  '<b>カーソル</b>：情報バーのボタンで出す。線をドラッグで動かす。Δt・1/Δt・ΔV と、T1→T2 の各チャンネルの差。',
+  '<b>描き方</b>：1 列に何点も入るときは、その列の区間の <b>本当の最小・最大</b>を縦線で描く（2 のべきごとの min/max ピラミッドから、端の半端だけ拾って数段で引く）。1 点だけのスパイクも必ず出る。点がまばらになったら折れ線、もっと開いたら点も打つ。1 LSB が 6 px を越えると、選んだチャンネルの ADC の段（薄い橙の線）が見える。',
+  '<b>データ</b>：デモ（このページの中で合成）／ファイル（CSV・自前の .json をドロップ）。どちらも同じ型に直して、同じ入口から入る。ファイルはブラウザの中で読むだけで、どこにも送らない。保存は自前の形式（JSON＋base64 の Int16。元の 12bit の値のまま）。',
+  '<b>深リンク</b>：<code>#meas</code> <code>#power</code> <code>#fft</code> <code>#help</code>。<code>?demo=1|2|3</code> で合成波形。'
+].join('<br><br>');
+
+// ---------- ファイル・保存 ----------
+function readFile(f){
+  var rd=new FileReader(); say('読み込み中: '+f.name, true);
+  rd.onload=function(){ try{ var txt=String(rd.result), t=performance.now(), ds=/^\s*\{/.test(txt)?C.deserialize(txt):C.parseCSV(txt,{name:f.name});
+      if (!ds.meta.source) ds.meta.source=f.name; loadDataset(ds); say(f.name+' を読んだ（'+(performance.now()-t).toFixed(0)+' ms）'+(ds.meta.note?' ・'+ds.meta.note:'')); }
+    catch(e){ say('読めない: '+e.message, true); } };
+  rd.onerror=function(){ say('読めない: '+rd.error, true); }; rd.readAsText(f);
+}
+$('#bOpen').addEventListener('click', function(){ $('#file').click(); });
+$('#file').addEventListener('change', function(){ if (this.files[0]) readFile(this.files[0]); this.value=''; });
+var dragDepth=0;
+window.addEventListener('dragenter', function(e){ e.preventDefault(); dragDepth++; $('#drop').classList.remove('hidden'); });
+window.addEventListener('dragleave', function(e){ dragDepth--; if (dragDepth<=0){ dragDepth=0; $('#drop').classList.add('hidden'); } });
+window.addEventListener('dragover', function(e){ e.preventDefault(); });
+window.addEventListener('drop', function(e){ e.preventDefault(); dragDepth=0; $('#drop').classList.add('hidden'); var f=e.dataTransfer&&e.dataTransfer.files[0]; if (f) readFile(f); });
+function download(name, blob){ var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+function stamp(){ var d=new Date(), p=function(x){ return String(x).padStart(2,'0'); }; return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds()); }
+$('#bSave').addEventListener('click', function(){ if (!S.ds) return; var m=S.ds.meta||{}; if (!m.capturedAt) m.capturedAt=new Date().toISOString(); download('scope-'+stamp()+'.scope.json', new Blob([C.serialize(S.ds)],{type:'application/json'})); say('保存（演算チャンネルは入れない：元から作り直せるので）'); });
+$('#bPng').addEventListener('click', function(){
+  if (!S.ds) return; render(); var cvs=[cvO,cvZ]; if (S.tab==='fft') cvs.push(cvF); var d=DPR(), lines=[$('#src').textContent, $('#info').textContent];
+  if (S.meas) S.meas.list.forEach(function(r){ var c=chs()[r.i]; lines.push(c.name+'：'+ROWS.map(function(rw){ return rw[0]+' '+mval(r.m,rw[1],c); }).join('  ')); });
+  var W=Math.max.apply(null,cvs.map(function(c){ return c.width; })), H=cvs.reduce(function(a,c){ return a+c.height+4*d; },0)+lines.length*16*d+10*d, out=document.createElement('canvas'); out.width=W; out.height=H;
+  var x=out.getContext('2d'); x.fillStyle='#121110'; x.fillRect(0,0,W,H); var y=0; cvs.forEach(function(c){ x.drawImage(c,0,y); y+=c.height+4*d; });
+  x.fillStyle='#e9e3d7'; x.font=(11*d)+'px '+FONT_MONO; x.textBaseline='top'; lines.forEach(function(l){ x.fillText(l,6*d,y); y+=16*d; });
+  out.toBlob(function(b){ download('scope-'+stamp()+'.png', b); });
+});
+$('#bCsv').addEventListener('click', function(){
+  if (!S.meas) return; var L=['source,'+JSON.stringify($('#src').textContent), 'range_s,'+S.meas.range[0]+','+S.meas.range[1], 'channel,quantity,value,unit,points'];
+  S.meas.list.forEach(function(r){ var c=chs()[r.i], m=r.m; if (!m) return; var st=m.stats, q=function(k,v,u){ L.push([JSON.stringify(c.name),k,v==null?'':v,u,r.n].join(',')); };
+    q('max',st.max,c.unit); q('min',st.min,c.unit); q('pp',st.pp,c.unit); q('mean',st.mean,c.unit); q('rms',st.rms,c.unit); q('acrms',st.acrms,c.unit); q('rms_integer_periods',m.periodRms,c.unit);
+    q('frequency',m.freq.f,'Hz'); q('cycles',m.freq.cycles,''); q('ripple_pp',m.ripple?m.ripple.pp:null,c.unit); q('rise_10_90',m.rise?m.rise.tr:null,'s'); q('overshoot',m.rise&&m.rise.tr?m.rise.overshoot:null,''); });
+  if (S.pw){ var p=S.pw; [['f',p.f,'Hz'],['periods',p.K,''],['t_start',p.ta,'s'],['t_end',p.tb,'s'],['Pin',p.Pin,'W'],['S',p.Sin,'VA'],['PF',p.PF,''],['Pout',p.Pout,'W'],['eta',p.eta,''],['Pin_uncut',p.Pin_raw,'W']].forEach(function(a){ L.push(['power',a[0],a[1]==null?'':a[1],a[2],''].join(',')); }); }
+  download('scope-meas-'+stamp()+'.csv', new Blob([L.join('\n')+'\n'],{type:'text/csv'}));
+});
+$('#bLayout').addEventListener('click', function(){ S.layout=S.layout==='split'?'overlay':'split'; this.textContent=S.layout==='split'?'段に分ける':'重ねる'; invalidate(); });
+$('#bReset').addEventListener('click', resetView);
+$('#demoSel').addEventListener('change', function(){ var v=this.value; say('合成中…', true); setTimeout(function(){ try{ loadDataset(C.demo(v)); say('デモ '+v+' ・ ピラミッド作成 '+S.pyrMs.toFixed(0)+' ms'); }catch(e){ showErr(e.message); } }, 20); });
+
+// ---------- 速さの実測（?bench=1） ----------
+function runBench(){
+  var out=[], med=function(a){ var b=a.slice().sort(function(x,y){ return x-y; }); return b[Math.floor(b.length/2)]; }, p95=function(a){ var b=a.slice().sort(function(x,y){ return x-y; }); return b[Math.min(b.length-1,Math.floor(b.length*0.95))]; };
+  var n=chs()[0].n, nc=chs().length; out.push('ピラミッド作成  '+S.pyrMs.toFixed(1)+' ms（'+nc+'ch × '+n.toLocaleString()+' 点）');
+  // 1 点読んで canvas のラスタ化をその場で済ませる（溜めた命令がまとめて後の回に乗るのを防ぐ＝1 回ぶんの本当のコスト）
+  function timeIt(fn){ var t=performance.now(); fn(); render(); cvZ.getContext('2d').getImageData(0,0,1,1); cvO.getContext('2d').getImageData(0,0,1,1); return performance.now()-t; }
+  S.ovDirty=true; var tOv=performance.now(); renderOverviewCache(); tOv=performance.now()-tOv; out.push('全体の窓を描き直す  '+tOv.toFixed(1)+' ms（大きさが変わった時だけ）');
+  var full=[]; for (var i=0;i<10;i++) full.push(timeIt(function(){ S.t0=S.T0; S.t1=S.T1; }));
+  var zin=[]; S.t0=S.T0; S.t1=S.T1; for (i=0;i<60;i++) zin.push(timeIt(function(){ var c=(S.T0+S.T1)*0.4137, sp=(S.t1-S.t0)/1.25; S.t0=Math.max(S.T0,c-sp/2); S.t1=S.t0+sp; }));
+  var pan=[]; S.t0=S.T0+(S.T1-S.T0)*0.3; S.t1=S.t0+(S.T1-S.T0)/50; for (i=0;i<60;i++) pan.push(timeIt(function(){ var sp=S.t1-S.t0; S.t0+=sp*0.03; S.t1+=sp*0.03; }));
+  var vz=[]; for (i=0;i<30;i++) vz.push(timeIt(function(){ S.vs[0].zoom=LAD[3+(i%10)]; }));
+  var fmtA=function(a){ return '中央 '+med(a).toFixed(2)+' / 平均 '+(a.reduce(function(x,y){ return x+y; },0)/a.length).toFixed(2)+' / 95% '+p95(a).toFixed(2)+' / 最大 '+Math.max.apply(null,a).toFixed(2)+' ms'; };
+  out.push('全体表示 1 回        '+fmtA(full)); out.push('横ズーム 1 段（×1.25）'+fmtA(zin)); out.push('移動（全体の 1/50 幅）'+fmtA(pan)); out.push('縦ズーム             '+fmtA(vz));
+  var tm=performance.now(), c0=chs()[0], st=C.stats(c0,0,c0.n), fr=C.frequency(c0,0,c0.n); tm=performance.now()-tm; out.push('全体の統計＋周波数（ch1・'+c0.n.toLocaleString()+' 点） '+tm.toFixed(0)+' ms');
+  out.push('横ズームの各回: '+zin.map(function(x){ return x.toFixed(1); }).join(' '));
+  out.push('canvas '+cvZ.width+'×'+cvZ.height+' px（DPR '+DPR()+'）'); resetView(); render();
+  var b=$('#bench'); b.textContent='速さ（?bench=1）\n'+out.join('\n'); b.classList.remove('hidden'); document.documentElement.setAttribute('data-bench', out.join(' | '));
+}
+
+// ---------- 操作の自己検査（?selftest=1）：合成イベントを本物の canvas に流して、状態の変化を確かめる ----------
+function selfTest(){
+  var R=[], ok=function(c,m){ R.push((c?'OK ':'NG ')+m); };
+  function at(cv,fx,fy){ var r=cv.getBoundingClientRect(); return { clientX:r.left+r.width*fx, clientY:r.top+r.height*fy }; }
+  function wheel(cv,fx,fy,dy,mod){ var o=at(cv,fx,fy); o.deltaY=dy; o.bubbles=true; o.cancelable=true; for (var k in (mod||{})) o[k]=mod[k]; cv.dispatchEvent(new WheelEvent('wheel',o)); render(); }
+  function ptr(cv,type,fx,fy){ var o=at(cv,fx,fy); o.pointerId=7; o.bubbles=true; o.isPrimary=true; o.pointerType='mouse'; cv.dispatchEvent(new PointerEvent(type,o)); render(); }
+  render();
+  var sp0=S.t1-S.t0; wheel(cvZ,0.5,0.3,-100); ok(Math.abs((S.t1-S.t0)/sp0-0.8)<1e-9, 'ホイールで横 ×1.25（幅 '+(sp0*1e3).toFixed(3)+'→'+((S.t1-S.t0)*1e3).toFixed(3)+' ms）');
+  var L=S.zmGeom.L, i1=visList()[1], fy=(L[i1].cy/DPR()-0)/cvZ.getBoundingClientRect().height;
+  wheel(cvZ,0.5,fy,-100,{shiftKey:true}); ok(S.sel===i1 && S.vs[i1].zoom===2, 'Shift＋ホイールで、その段のチャンネルだけ縦 ×2（sel='+S.sel+' zoom='+S.vs[i1].zoom+'、他 '+S.vs[0].zoom+'）');
+  wheel(cvZ,0.5,0.5,-100,{altKey:true}); ok(S.gz===2, 'Alt＋ホイールで全ch 縦 ×2（gz='+S.gz+'）');
+  var t0=S.t0, m0=S.vs[S.sel].mid; ptr(cvZ,'pointerdown',0.6,fy); ptr(cvZ,'pointermove',0.4,fy+0.02); ptr(cvZ,'pointerup',0.4,fy+0.02);
+  ok(S.t0>t0 && S.vs[S.sel].mid!==m0, 'ドラッグで時間と縦位置が動く（t0 +'+((S.t0-t0)*1e3).toFixed(3)+' ms）');
+  cvZ.dispatchEvent(new MouseEvent('dblclick',{bubbles:true})); render(); ok(S.t0===S.T0 && S.t1===S.T1 && S.gz===1 && S.vs.every(function(v){ return v.zoom===1; }), 'ダブルクリックで元に戻る');
+  setTime(S.T0+(S.T1-S.T0)*0.2, S.T0+(S.T1-S.T0)*0.3); render(); var f=S.frame, rO=cvO.getBoundingClientRect(), fx0=(f.x0+f.x1)/2/DPR()/rO.width, fy0=(f.y0+f.y1)/2/DPR()/rO.height, ta=S.t0;
+  ptr(cvO,'pointerdown',fx0,fy0); ptr(cvO,'pointermove',fx0+0.1,fy0); ptr(cvO,'pointerup',fx0+0.1,fy0);
+  ok(Math.abs((S.t0-ta)/(S.T1-S.T0)-0.1)<0.01, '全体の白枠をドラッグで移動（全体の '+((S.t0-ta)/(S.T1-S.T0)*100).toFixed(1)+' % 右へ）');
+  f=S.frame; var sp1=S.t1-S.t0; ptr(cvO,'pointerdown',f.x1/DPR()/rO.width,fy0); ptr(cvO,'pointermove',f.x1/DPR()/rO.width+0.05,fy0); ptr(cvO,'pointerup',f.x1/DPR()/rO.width+0.05,fy0);
+  ok(S.t1-S.t0>sp1*1.3, '白枠の右端をドラッグで伸ばす（幅 ×'+((S.t1-S.t0)/sp1).toFixed(2)+'）');
+  var tk=S.t0; document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); ok(S.t0>tk, '→ キーで移動');
+  toggleCurT(); render(); var a0=S.curT.a, xa=xOfT(S.zmGeom.pr,S.curT.a,S.t0,S.t1)/DPR()/cvZ.getBoundingClientRect().width;
+  ptr(cvZ,'pointerdown',xa,0.5); ptr(cvZ,'pointermove',xa-0.05,0.5); ptr(cvZ,'pointerup',xa-0.05,0.5); ok(S.curT.a<a0, '時間カーソルをつかんで動かす'); toggleCurT();
+  var n0=chs().length; $('#mOp').value='mul'; $('#mA').value='0'; $('#mB').value='1'; $('#mAdd').click(); ok(chs().length===n0+1 && chs()[n0].math, '演算 A×B を追加（'+chs()[n0].name+'、単位 '+chs()[n0].unit+'）');
+  var row=document.querySelector('.chrow[data-i="'+n0+'"] .del'); row.click(); ok(chs().length===n0, '演算チャンネルを消す');
+  var pb=document.querySelector('.chrow[data-i="0"] .pb'), v0=C.phys(chs()[0],100); pb.value='0'; pb.dispatchEvent(new Event('change',{bubbles:true})); var v1=C.phys(chs()[0],100);
+  ok(Math.abs(v1*100-v0)<1e-9*Math.abs(v0)+1e-12, 'プローブ ×100→×1 で値が 1/100（'+v0.toPrecision(5)+'→'+v1.toPrecision(5)+'）');
+  pb=document.querySelector('.chrow[data-i="0"] .pb'); pb.value='2'; pb.dispatchEvent(new Event('change',{bubbles:true}));
+  location.hash='#fft'; applyHash(); computeFft(); render(); ok(!$('#fftPane').classList.contains('hidden') && S.spec && S.spec.N>0, 'FFT タブ（N='+(S.spec&&S.spec.N)+'、'+(S.spec&&S.spec.method)+'）');
+  var fv0=S.fv.f1/S.fv.f0; wheel(cvF,0.5,0.5,-100); ok(S.fv.f1/S.fv.f0<fv0, 'FFT の周波数をホイールで拡大');
+  location.hash='#meas'; applyHash();
+  var txt=C.serialize(S.ds), back=C.deserialize(txt); ok(back.channels.length===chs().filter(function(c){ return !c.math; }).length && back.channels[0].raw[1234]===chs()[0].raw[1234], '保存形式の往復（'+(txt.length/1e6).toFixed(1)+' MB）');
+  loadDataset(C.parseCSV(['Time,A,B','s,V,A','0,1,2','1e-3,2,1','2e-3,3,0','3e-3,2,1'].join(String.fromCharCode(10)),{name:'t.csv'})); ok(chs().length===2 && chs()[1].unit==='A' && $('#demoSel').value==='', 'CSV を同じ入口から読む（デモ選択は空に）');
+  loadDataset(C.demo(qp('demo')||'1')); computeAll();
+  var pass=R.filter(function(x){ return x.indexOf('OK')===0; }).length;
+  var NL=String.fromCharCode(10), b=$('#bench'); b.textContent='操作の自己検査 '+pass+'/'+R.length+NL+R.join(NL); b.classList.remove('hidden'); document.documentElement.setAttribute('data-selftest', pass+'/'+R.length+' | '+R.join(' | '));
+}
+
+// ---------- スクショ用の状態（?demo=1&view=ripple 等） ----------
+function applyView(v){
+  if (v==='ripple'){   // デモ1：Vin の山のそばを、横 300 µs・縦 ×10 で。Iin も ×10
+    var tc=(Math.PI/2+0.35)/(2*Math.PI*50)+0.0, sp=300e-6; setTime(tc-sp/2+0.0004, tc+sp/2+0.0004); selectCh(0);
+    [0,1].forEach(function(i){ var c=chs()[i], ir=C.idxRange(c,S.t0,S.t1), st=C.stats(c,ir[0],ir[1]); S.vs[i].zoom=10; S.vs[i].mid=(st.max+st.min)/2; });
+    S.curT={a:S.t0+(S.t1-S.t0)*0.30, b:S.t0+(S.t1-S.t0)*0.30+1/65000*2};
+  } else if (v==='lsb'){   // Vin だけ・全高で、縦 ×100：1 LSB（97.7 mV）が 10 px 超に開いて、12bit の段が見える
+    var tc2=0.0061, sp2=12e-6; setTime(tc2-sp2/2, tc2+sp2/2); S.layout='overlay'; $('#bLayout').textContent='重ねる'; S.vs.forEach(function(v,i){ v.show=(i===0); });
+    buildChannelPanel(); selectCh(0); var c2=chs()[0], ir2=C.idxRange(c2,S.t0,S.t1), st2=C.stats(c2,ir2[0],ir2[1]); S.vs[0].zoom=100; S.vs[0].mid=(st2.max+st2.min)/2; invalidate(true); computeAll(); }
+  else if (v==='edge'){ setTime(95e-9, 125e-9); selectCh(0); S.layout='overlay'; $('#bLayout').textContent='重ねる'; S.vs.forEach(function(v){ v.zoom=v.base/1; v.mid=1.65; }); var rt=C.riseTime(chs()[0],0,chs()[0].n); S.curT={a:rt.t10, b:rt.t90}; }
+  else if (v==='power'){ selectCh(0); setTime(0.5e-3, 45.7e-3); }   // 端数の出る範囲（2.26 周期）：切り出し無しとの差が見える
+  else if (v==='fft'){ selectCh(0); S.range='all'; $('#rAll').classList.add('on'); $('#rZoom').classList.remove('on'); }
+  else if (v==='spike'){ selectCh(0); }
+  buildChannelPanelLite(); invalidate();
+}
+
+// ---------- 起動 ----------
+try{
+  if (qp('boom')) throw new Error('boom（起動エラー表示の検査）');
+  var dm=qp('demo')||'1'; $('#demoSel').value=dm;
+  loadDataset(C.demo(dm));
+  if (qp('view')) applyView(qp('view'));
+  applyHash();
+  if (S.range==='all') computeAll();
+  render();
+  if (qp('bench')) runBench();
+  if (qp('selftest')) selfTest();
+  requestAnimationFrame(loop);
+  document.documentElement.setAttribute('data-boot','ok'); document.documentElement.setAttribute('data-vw', window.innerWidth+'x'+window.innerHeight+' doc '+document.documentElement.scrollWidth);
+}catch(e){ showErr(e && e.message ? e.message : String(e)); document.documentElement.setAttribute('data-boot','err'); }
+})();
+</script>
+</body>
+</html>

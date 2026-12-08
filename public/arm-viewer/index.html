@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,nofollow">
+<title>6 軸アームの姿勢 ── 関節角から手先へ</title>
+<style>
+  :root{
+    --bg:#f5f2ec;--surface:#faf8f4;--card:#fff;--border:#e3dbd0;
+    --teal:#3c7876;--red:#c2543d;--amber:#c9761f;
+    --text:#1d1b17;--muted:#7d7568;--faint:#aaa49b;
+    --sans:'Zen Kaku Gothic New','Hiragino Sans','Yu Gothic UI','Meiryo',system-ui,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,'Cascadia Mono',Consolas,Menlo,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html{height:100%;max-width:100%;overflow-x:hidden;}
+  body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100%;line-height:1.6;overflow-x:hidden;
+    background-image:radial-gradient(circle at 1px 1px,#e9e4da 1px,transparent 0);background-size:22px 22px;}
+  .wrap{max-width:1000px;margin:0 auto;padding:24px 18px 56px;}
+  header{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px;flex-wrap:wrap;}
+  .brand{font-weight:700;font-size:25px;line-height:1.1;}
+  .brand .a{color:var(--teal);}
+  .tag{font-size:12px;color:var(--muted);padding-bottom:3px;}
+  .back{margin-left:auto;font-size:12px;color:var(--muted);font-family:var(--mono);text-decoration:none;white-space:nowrap;}
+  .back:hover{color:var(--teal);}
+  .lead{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:15px 18px;margin-bottom:18px;
+    font-size:13px;color:#3a3a36;line-height:1.78;box-shadow:0 6px 20px -16px rgba(20,40,40,.4);}
+  .lead p{margin:0 0 .55rem;} .lead p:last-child{margin-bottom:0;}
+  .lead b{color:var(--text);}
+  .card-tool{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:0 6px 20px -16px rgba(20,40,40,.4);}
+  #stage{position:relative;height:clamp(320px,60vh,540px);min-height:240px;width:100%;overflow:hidden;background:var(--surface);}
+  canvas{display:block;width:100%;height:100%;max-width:100%;touch-action:none;cursor:grab;}
+  canvas:active{cursor:grabbing;}
+  #info{background:var(--surface);border-top:1px solid var(--border);padding:.5rem .75rem;font-family:var(--mono);
+    font-size:.74rem;color:var(--muted);line-height:1.75;overflow-wrap:anywhere;min-width:0;}
+  #info b{color:var(--text);font-weight:600;}
+  #info .it{display:inline-block;margin-right:1rem;}
+  #info .warn{color:var(--red);font-weight:700;}
+  #info .ok{color:var(--teal);font-weight:700;}
+  .ctrl{background:var(--surface);border-top:1px solid var(--border);padding:.6rem .75rem;display:flex;flex-wrap:wrap;gap:.45rem 1rem;align-items:center;min-width:0;}
+  .modes{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;flex:1 1 100%;}
+  .modes .lbl{font-size:.72rem;color:var(--muted);}
+  .row{display:flex;align-items:center;gap:.45rem;font-size:.78rem;color:var(--muted);flex:1 1 280px;min-width:0;}
+  .row label{font-weight:700;color:var(--text);white-space:nowrap;width:8.2em;flex:0 0 auto;display:flex;flex-direction:column;line-height:1.25;}
+  .row label small{font-weight:400;color:var(--faint);font-family:var(--mono);font-size:.64rem;}
+  .row .v{font-family:var(--mono);font-size:.74rem;color:var(--amber);font-weight:700;min-width:4.6em;text-align:right;}
+  input[type=range]{flex:1 1 80px;min-width:70px;accent-color:var(--amber);}
+  input[type=range]:disabled{opacity:.55;}
+  button{font:inherit;font-size:.76rem;font-weight:700;color:var(--text);background:var(--card);
+    border:1px solid var(--border);border-radius:8px;padding:.32rem .7rem;cursor:pointer;touch-action:manipulation;}
+  button:hover{border-color:var(--teal);}
+  button.on{background:var(--teal);color:#fff;border-color:var(--teal);}
+  .notes{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 18px;margin-top:18px;font-size:12.5px;color:#3a3a36;line-height:1.8;}
+  .notes summary{cursor:pointer;font-weight:700;color:var(--text);}
+  .notes p{margin:.5rem 0 0;}
+  .notes code{font-family:var(--mono);font-size:.92em;color:var(--teal);}
+  footer{text-align:center;color:var(--faint);font-size:11px;font-family:var(--mono);margin-top:14px;}
+  body.embed{height:100%;display:flex;flex-direction:column;overflow:hidden;background-image:none;}
+  body.embed .wrap{max-width:none;margin:0;padding:0;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;}
+  body.embed header,body.embed .lead,body.embed .notes,body.embed footer{display:none;}
+  body.embed .card-tool{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border:none;border-radius:0;box-shadow:none;overflow-y:auto;}
+  body.embed #stage{flex:1 1 auto;height:auto;min-height:220px;}
+  @media (max-width:640px){
+    .wrap{padding:16px 10px 40px;}
+    .brand{font-size:21px;}
+    #stage{height:min(108vw,480px);}
+    .row{flex:1 1 100%;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">6 軸アームの<span class="a">姿勢</span></div>
+    <div class="tag">関節角を 6 つ決めると、手先の位置が 1 つに決まる ── 順運動学を回して見る</div>
+    <a class="back" href="/">← tnks1407</a>
+  </header>
+  <div class="lead">
+    <p>模倣学習（人が動かした手本をまねて動きを学ぶ方式）の入門によく使われる、オープンソースの 6 軸アーム <b>SO-101</b> の姿勢を描く。公開されている <b>URDF</b>（ロボットの各関節の位置と回転軸を書いた設計ファイル）の値をそのまま使い、関節角 → 手先の位置を<b>順運動学</b>（根元から順に回転と平行移動を掛けていく計算）で求めている。四角い棒は模式で、実物の外形ではない。</p>
+    <p>「空中に描く」では、肩の 2 関節だけを正弦波で動かす。関節の側ではきれいな円や 8 の字を描いているのに、手先の軌跡（赤）はどんな形になるだろう。上から、横から、回して見てみて。</p>
+  </div>
+
+  <div class="card-tool">
+    <div id="stage"><canvas id="cv"></canvas></div>
+    <div id="info"></div>
+    <div class="ctrl">
+      <div class="modes">
+        <span class="lbl">動かし方</span>
+        <button data-mode="manual">手で（スライダ）</button>
+        <button data-mode="dance">デモ：ダンス</button>
+        <button data-mode="circle">空中に描く：円（1:1）</button>
+        <button data-mode="eight">空中に描く：8 の字（1:2）</button>
+        <span class="lbl">　</span>
+        <button id="trailBtn">軌跡を残す</button>
+        <button id="clearBtn">軌跡を消す</button>
+        <button id="homeBtn">ゼロ姿勢</button>
+        <button id="viewBtn">視点を戻す</button>
+      </div>
+      <div id="sliders" style="display:contents"></div>
+    </div>
+  </div>
+
+  <details class="notes">
+    <summary>中身と、確かめていない所</summary>
+    <p>関節の位置と回転軸は、公開リポジトリ SO-ARM100（Apache-2.0）の <code>so101_new_calib.urdf</code> から書き写した。各関節の変換は URDF の決まりどおり <code>平行移動 · Rz(yaw)·Ry(pitch)·Rx(roll) · Rz(関節角)</code> を根元から掛けている。同じリポジトリの MuJoCo 版の設定（位置＋四元数）から別に計算した手先位置と、3 つの姿勢で 0.003 mm 以内で一致することを確かめた（<code>?selftest=1</code> を付けると、このページの計算でも同じ 3 姿勢を検算して下の情報バーに出す）。</p>
+    <p>角度の 0 と符号は URDF の定義（新しい較正：各関節の可動範囲の中央付近が 0）。実機を動かすソフト（LeRobot）の角度表示と、軸によって符号が逆の可能性がある ── ここは確かめていない。ダンスの振り付けは実機で踊らせたものを参考に、このページ用に組み直した。</p>
+    <p>見えている形は棒と円柱の模式で、自己干渉（腕どうしがぶつかるか）は調べていない。机（高さ 0）より下に手先が入ったときだけ赤で知らせる。</p>
+  </details>
+  <footer>tnks1407 — じっくり遊ぶ</footer>
+</div>
+
+<script>
+if(window.self!==window.top)document.body.classList.add('embed');
+(function(){
+'use strict';
+/* ---------- 3x4 変換（列優先 R|t、gimbal と同じ書き方） ---------- */
+const I=()=>[1,0,0, 0,1,0, 0,0,1, 0,0,0];
+function mul(a,b){ const o=new Array(12);
+  for(let c=0;c<3;c++) for(let r=0;r<3;r++) o[c*3+r]=a[r]*b[c*3]+a[3+r]*b[c*3+1]+a[6+r]*b[c*3+2];
+  for(let r=0;r<3;r++) o[9+r]=a[r]*b[9]+a[3+r]*b[10]+a[6+r]*b[11]+a[9+r];
+  return o; }
+const T=(x,y,z)=>[1,0,0, 0,1,0, 0,0,1, x,y,z];
+const Rz=t=>{const c=Math.cos(t),s=Math.sin(t);return [c,s,0, -s,c,0, 0,0,1, 0,0,0];};
+const Rx=t=>{const c=Math.cos(t),s=Math.sin(t);return [1,0,0, 0,c,s, 0,-s,c, 0,0,0];};
+const Ry=t=>{const c=Math.cos(t),s=Math.sin(t);return [c,0,-s, 0,1,0, s,0,c, 0,0,0];};
+const ap=(m,p)=>[m[0]*p[0]+m[3]*p[1]+m[6]*p[2]+m[9], m[1]*p[0]+m[4]*p[1]+m[7]*p[2]+m[10], m[2]*p[0]+m[5]*p[1]+m[8]*p[2]+m[11]];
+const axisZ=m=>[m[6],m[7],m[8]];
+// URDF の <origin xyz rpy>：T(xyz)·Rz(y)·Ry(p)·Rx(r)。長さは mm に直す
+const O=(xyz,rpy)=>mul(T(xyz[0]*1000,xyz[1]*1000,xyz[2]*1000), mul(Rz(rpy[2]), mul(Ry(rpy[1]), Rx(rpy[0]))));
+
+/* ---------- SO-101（so101_new_calib.urdf）の関節 ---------- */
+const JOINTS=[
+  {key:'shoulder_pan',  name:'肩の旋回',   O:O([0.0388353,-8.97657e-09,0.0624],[3.14159,4.18253e-17,-3.14159]), lo:-1.91986, hi:1.91986},
+  {key:'shoulder_lift', name:'肩の上げ下げ', O:O([-0.0303992,-0.0182778,-0.0542],[-1.5708,-1.5708,0]),            lo:-1.74533, hi:1.74533},
+  {key:'elbow_flex',    name:'肘',         O:O([-0.11257,-0.028,1.73763e-16],[-3.63608e-16,8.74301e-16,1.5708]), lo:-1.69,    hi:1.69},
+  {key:'wrist_flex',    name:'手首の曲げ',  O:O([-0.1349,0.0052,3.62355e-17],[4.02456e-15,8.67362e-16,-1.5708]),  lo:-1.65806, hi:1.65806},
+  {key:'wrist_roll',    name:'手首のひねり', O:O([5.55112e-17,-0.0611,0.0181],[1.5708,0.0486795,3.14159]),         lo:-2.74385, hi:2.84121},
+];
+const GRIP={key:'gripper', name:'つかみ', O:O([0.0202,0.0188,-0.0234],[1.5708,-5.24284e-08,-1.41553e-15]), lo:-0.174533, hi:1.74533};
+const TIP=[-7.9,-0.218121,-98.1274];        // gripper_frame_joint（手先の基準点）mm
+const DEG=Math.PI/180;
+
+function fk(q){   // q: 6 個（rad）。各リンクの座標系と手先
+  const F=[I()]; let M=I();
+  for(let i=0;i<5;i++){ M=mul(M, mul(JOINTS[i].O, Rz(q[i]))); F.push(M); }
+  const tip=ap(M,TIP), jaw=mul(M, mul(GRIP.O, Rz(q[5])));
+  return {F, tip, jaw};
+}
+
+/* ---------- 形を作る（四角形の面） ---------- */
+const faces=[];
+function quad(pts,c){ faces.push({v:pts,c}); }
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], sc=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const nrm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
+// p0→p1 の角棒。断面の向きは hint（関節の回転軸）にそろえる
+function bone(p0,p1,hint,w,h,c){
+  const u=nrm(sub(p1,p0)); let a=sub(hint,sc(u,dot(hint,u))); if(Math.hypot(...a)<1e-6) a=Math.abs(u[2])<0.9?[0,0,1]:[1,0,0];
+  a=nrm(a); const b=cross(u,a);
+  const P=[];
+  for(const p of [p0,p1]) for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]) P.push(add(p,add(sc(a,i*w/2),sc(b,j*h/2))));
+  for(const f of [[0,1,2,3],[7,6,5,4],[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0]]) quad(f.map(i=>P[i]),c);
+}
+function cyl(m,z0,dia,h,c,seg=16){   // m の z 軸に沿う円柱
+  const r=dia/2, ring=[];
+  for(let i=0;i<seg;i++){ const a=i/seg*2*Math.PI; ring.push([r*Math.cos(a),r*Math.sin(a)]); }
+  for(let i=0;i<seg;i++){ const [x1,y1]=ring[i],[x2,y2]=ring[(i+1)%seg]; quad([ap(m,[x1,y1,z0]),ap(m,[x2,y2,z0]),ap(m,[x2,y2,z0+h]),ap(m,[x1,y1,z0+h])],c); }
+  for(const z of [z0,z0+h]) quad(ring.map(([x,y])=>ap(m,[x,y,z])),c);
+}
+function box(m,x0,y0,z0,w,d,h,c){
+  const P=[]; for(const [i,j,k] of [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]]) P.push(ap(m,[x0+i*w,y0+j*d,z0+k*h]));
+  for(const f of [[0,1,2,3],[7,6,5,4],[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0]]) quad(f.map(i=>P[i]),c);
+}
+const COL={print:'#d9a03a', servo:'#3a3631', base:'#8c8377', jaw:'#c9761f'};
+function build(q){
+  faces.length=0;
+  const {F,tip,jaw}=fk(q);
+  const J=F.map(m=>[m[9],m[10],m[11]]);
+  // 台（模式）：パン軸の下
+  box(I(), J[1][0]-55, -45, 0, 110, 90, 8, COL.base);
+  box(I(), J[1][0]-22, -20, 8, 44, 40, 46, COL.servo);
+  // リンク（関節原点どうしを角棒でつなぐ）
+  bone(J[1],J[2],axisZ(F[2]),36,30,COL.print);
+  bone(J[2],J[3],axisZ(F[2]),30,24,COL.print);
+  bone(J[3],J[4],axisZ(F[3]),28,22,COL.print);
+  bone(J[4],J[5],axisZ(F[4]),26,22,COL.print);
+  bone(J[5],tip,axisZ(F[4]),22,14,COL.print);          // 固定側の爪
+  // 動く爪（模式）：ヒンジから 65 mm の棒
+  const j0=ap(jaw,[0,0,18.9]), j1=ap(jaw,[0,-65,18.9]);
+  bone(j0,j1,axisZ(jaw),10,10,COL.jaw);
+  // 関節（サーボ）：回転軸に沿う円柱
+  for(let i=1;i<=5;i++) cyl(F[i],-17,26,34,COL.servo,14);
+  return {J,tip};
+}
+
+/* ---------- 描画 ---------- */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const VIEW0={yaw:-52,pitch:20,zoom:1};
+let yaw=VIEW0.yaw, pitch=VIEW0.pitch, zoom=VIEW0.zoom;
+const centre=[170,0,150], radius=250;
+let VW={};
+function project([px,py,pz]){
+  const x=px-centre[0], y=py-centre[1], z=pz-centre[2];
+  const X=x*VW.cy-y*VW.sy, Y=x*VW.sy+y*VW.cy;
+  const Z=Y*VW.sp+z*VW.cp, dep=Y*VW.cp-z*VW.sp;
+  return {x:VW.w/2+X*VW.s, y:VW.h/2-Z*VW.s, d:dep};
+}
+function shade(hex,k){ const n=parseInt(hex.slice(1),16); return 'rgb('+[(n>>16)&255,(n>>8)&255,n&255].map(v=>Math.min(255,v*k)|0).join(',')+')'; }
+const trail=[]; const TRAIL_MAX=1400;
+function draw(){
+  const dpr=Math.min(window.devicePixelRatio||1,2), w=cv.clientWidth, h=cv.clientHeight;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
+  VW={w,h,s:Math.min(w,h)*0.46/radius*zoom, cy:Math.cos(yaw*DEG), sy:Math.sin(yaw*DEG), cp:Math.cos(pitch*DEG), sp:Math.sin(pitch*DEG)};
+  // 机の格子（50 mm）と座標軸
+  ctx.lineWidth=1; ctx.strokeStyle='#ebe5da';
+  for(let g=-100;g<=450;g+=50){ const a=project([g,-250,0]),b=project([g,250,0]); ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); }
+  for(let g=-250;g<=250;g+=50){ const a=project([-100,g,0]),b=project([450,g,0]); ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); }
+  const o=project([0,0,0]);
+  [[[90,0,0],'#c2543d','x'],[[0,90,0],'#3c7876','y'],[[0,0,90],'#7d7568','z']].forEach(([p,c,l])=>{ const e=project(p); ctx.strokeStyle=c; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(o.x,o.y); ctx.lineTo(e.x,e.y); ctx.stroke(); ctx.fillStyle=c; ctx.font='11px '+getComputedStyle(document.documentElement).getPropertyValue('--mono'); ctx.fillText(l,e.x+3,e.y-3); });
+  // 軌跡の影（机に落とす）
+  if(trail.length>1){ ctx.strokeStyle='rgba(29,27,23,.13)'; ctx.lineWidth=2; ctx.beginPath(); trail.forEach((p,i)=>{ const s=project([p[0],p[1],0]); if(i) ctx.lineTo(s.x,s.y); else ctx.moveTo(s.x,s.y); }); ctx.stroke(); }
+  // 面（奥から）
+  const proj=faces.map(f=>{ const pts=f.v.map(project); const a=pts[0],b=pts[1],c=pts[2];
+    return {pts,c:f.c,d:pts.reduce((t,p)=>t+p.d,0)/pts.length,nz:(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)}; });
+  proj.sort((p,q)=>q.d-p.d);
+  for(const f of proj){ ctx.beginPath(); ctx.moveTo(f.pts[0].x,f.pts[0].y); for(let i=1;i<f.pts.length;i++) ctx.lineTo(f.pts[i].x,f.pts[i].y); ctx.closePath();
+    ctx.fillStyle=shade(f.c,f.nz<0?0.7:1); ctx.fill(); ctx.strokeStyle='rgba(29,27,23,.3)'; ctx.lineWidth=0.6; ctx.stroke(); }
+  // 手先の軌跡（透かして上に）
+  if(trail.length>1){ ctx.lineCap='round'; ctx.lineJoin='round';
+    for(let i=1;i<trail.length;i++){ const a=project(trail[i-1]), b=project(trail[i]); const age=i/trail.length;
+      ctx.strokeStyle='rgba(194,84,61,'+(0.25+0.7*age).toFixed(3)+')'; ctx.lineWidth=1.2+1.6*age; ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); } }
+  // 手先の点
+  const t=project(cur.tip); ctx.beginPath(); ctx.arc(t.x,t.y,5,0,2*Math.PI); ctx.fillStyle='#c2543d'; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle='#fff'; ctx.stroke();
+}
+
+/* ---------- 状態 ---------- */
+let q=[0,0,0,0,0,30*DEG], cur={J:[],tip:[0,0,0]}, mode='manual', keepTrail=false, tMode=0, last=null;
+const ALL=[...JOINTS,GRIP];
+const slWrap=document.getElementById('sliders'), sl=[], slv=[];
+ALL.forEach((j,i)=>{
+  const row=document.createElement('div'); row.className='row';
+  row.innerHTML='<label>'+j.name+'<small>'+j.key+'</small></label><input type="range" min="'+(j.lo/DEG).toFixed(1)+'" max="'+(j.hi/DEG).toFixed(1)+'" step="0.5"><span class="v"></span>';
+  slWrap.appendChild(row); const r=row.querySelector('input'); sl.push(r); slv.push(row.querySelector('.v'));
+  r.addEventListener('input',()=>{ if(mode!=='manual') setMode('manual'); q[i]=+r.value*DEG; refresh(); writeHash(); });
+});
+const fmt=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(1)+'°';
+function syncSliders(){ ALL.forEach((j,i)=>{ sl[i].value=(q[i]/DEG).toFixed(1); slv[i].textContent=fmt(q[i]/DEG); }); }
+let selftest='';
+function recordTrail(){
+  if(!(keepTrail || mode==='circle' || mode==='eight')) return;
+  const L=trail[trail.length-1];
+  if(!L || Math.hypot(L[0]-cur.tip[0],L[1]-cur.tip[1],L[2]-cur.tip[2])>0.8){ trail.push(cur.tip.slice()); if(trail.length>TRAIL_MAX) trail.shift(); }
+}
+function refresh(){
+  cur=build(q); recordTrail();
+  syncSliders(); info(); draw();
+}
+function info(){
+  const p=cur.tip, reach=Math.hypot(p[0],p[1]), below=Math.min(p[2], ...cur.J.slice(2).map(v=>v[2]))<0;
+  const s=[];
+  const f0=v=>String(Math.round(v)||0);
+  s.push('<span class="it">手先 x <b>'+f0(p[0])+'</b>　y <b>'+f0(p[1])+'</b>　z <b>'+f0(p[2])+'</b> mm</span>');
+  s.push('<span class="it">根元からの水平距離 <b>'+reach.toFixed(0)+' mm</b></span>');
+  if(below) s.push('<span class="it warn">机（z=0）より下に入っている</span>');
+  s.push('<br><span class="it">'+({manual:'手で動かす：スライダ',dance:'デモ：ダンス（繰り返し）',circle:'空中に描く：肩の旋回と上げ下げを 1:1・位相 90° の正弦波で',eight:'空中に描く：肩の旋回と上げ下げを 1:2 の正弦波で'})[mode]+'</span>');
+  s.push('<span class="it">ドラッグで視点・ホイール／2 本指で拡大</span>');
+  if(selftest) s.push('<br>'+selftest);
+  document.getElementById('info').innerHTML=s.join('');
+}
+
+/* ---------- 動かし方 ---------- */
+// ダンス：キーフレーム（URDF の角度・度）。各区間は余弦で滑らかにつなぐ
+const D0={0:0,1:0,2:0,3:0,4:0,5:30};
+const DANCE=[
+  [{},1.2],
+  [{0:25},1.6],[{0:-25},2.4],[{0:0},1.6],                 // 見回し
+  [{4:90},1.4],[{4:-90},2.2],[{4:0},1.4],                  // 手首をぐるり
+  [{3:25,5:65},0.7],[{3:-25,5:5},0.7],[{3:25,5:65},0.7],[{3:-25,5:5},0.7],[{3:0,5:30},0.7],   // バイバイ
+  [{1:20,2:-10,3:40},2.0],[{},0.5],[{1:0,2:0,3:0},2.0],[{},0.8],   // おじぎ
+];
+const DANCE_KEYS=(()=>{ let p=Object.assign({},D0), t=0; const k=[{t:0,p:Object.assign({},p)}];
+  for(const [d,dur] of DANCE){ p=Object.assign({},p,d); t+=dur; k.push({t,p:Object.assign({},p)}); } return {k,T:t}; })();
+function dancePose(t){
+  const {k,T}=DANCE_KEYS; t=t%T;
+  for(let i=1;i<k.length;i++) if(t<=k[i].t){ const a=k[i-1], b=k[i], u=(t-a.t)/Math.max(1e-6,b.t-a.t), e=0.5-0.5*Math.cos(Math.PI*u);
+    return [0,1,2,3,4,5].map(j=>(a.p[j]+(b.p[j]-a.p[j])*e)*DEG); }
+  return [0,1,2,3,4,5].map(j=>k[0].p[j]*DEG);
+}
+// 空中に描く：肩の旋回 26°·sin(u)、肩の上げ下げ 16°·sin(r·u + φ)
+const DRAW_BASE=[0,0,0,10,0,30];
+function drawPose(t,r,phi){ const u=2*Math.PI*t/4.0; const b=DRAW_BASE.map(v=>v*DEG); b[0]+=26*DEG*Math.sin(u); b[1]+=16*DEG*Math.sin(r*u+phi); return b; }
+
+function setMode(m){
+  mode=m; tMode=0; last=null;
+  document.querySelectorAll('button[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  if(m==='circle'||m==='eight'){ trail.length=0; }
+  if(m!=='manual') writeHash();
+}
+function advance(dt){
+  tMode+=dt;
+  if(mode==='dance') q=dancePose(tMode);
+  else if(mode==='circle') q=drawPose(tMode,1,Math.PI/2);
+  else if(mode==='eight') q=drawPose(tMode,2,0);
+}
+function loop(ts){
+  if(mode!=='manual'){
+    if(last==null) last=ts; const dt=Math.min((ts-last)/1000,0.05); last=ts;
+    advance(dt); refresh();
+  }
+  requestAnimationFrame(loop);
+}
+document.querySelectorAll('button[data-mode]').forEach(b=>b.addEventListener('click',()=>{ setMode(b.dataset.mode); if(b.dataset.mode==='manual') writeHash(); refresh(); }));
+const trailBtn=document.getElementById('trailBtn');
+trailBtn.addEventListener('click',()=>{ keepTrail=!keepTrail; trailBtn.classList.toggle('on',keepTrail); });
+document.getElementById('clearBtn').addEventListener('click',()=>{ trail.length=0; draw(); });
+document.getElementById('homeBtn').addEventListener('click',()=>{ setMode('manual'); q=[0,0,0,0,0,30*DEG]; refresh(); writeHash(); });
+document.getElementById('viewBtn').addEventListener('click',()=>{ yaw=VIEW0.yaw; pitch=VIEW0.pitch; zoom=VIEW0.zoom; draw(); });
+
+// 視点：ドラッグで回す・ホイールと 2 本指で拡大（マウス／タッチ）
+const ptrs=new Map(); let pinch0=null;
+cv.addEventListener('pointerdown',e=>{ ptrs.set(e.pointerId,[e.clientX,e.clientY]); try{cv.setPointerCapture(e.pointerId);}catch(_){}
+  if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; pinch0={d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:zoom}; } });
+cv.addEventListener('pointermove',e=>{ if(!ptrs.has(e.pointerId)) return; const pv=ptrs.get(e.pointerId); ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===2&&pinch0){ const [a,b]=[...ptrs.values()]; zoom=Math.max(0.4,Math.min(4,pinch0.z*Math.hypot(a[0]-b[0],a[1]-b[1])/Math.max(1,pinch0.d))); draw(); return; }
+  if(ptrs.size!==1) return; yaw+=(e.clientX-pv[0])*0.5; pitch=Math.max(-10,Math.min(89,pitch+(e.clientY-pv[1])*0.4)); draw(); });
+const up=e=>{ ptrs.delete(e.pointerId); if(ptrs.size<2) pinch0=null; };
+cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{ e.preventDefault(); zoom=Math.max(0.4,Math.min(4,zoom*(e.deltaY>0?0.9:1.1))); draw(); },{passive:false});
+window.addEventListener('resize',draw);
+if(window.ResizeObserver) new ResizeObserver(()=>draw()).observe(cv);
+
+/* ---------- ハッシュ深リンク：#manual&pose=0,20,-30,10,0,30 / #dance / #circle / #eight ---------- */
+function writeHash(){ let h='#'+mode; if(mode==='manual') h+='&pose='+q.map(v=>(v/DEG).toFixed(1)).join(','); try{ history.replaceState(null,'',h); }catch(_){} }
+function readHash(){
+  const parts=location.hash.replace(/^#/,'').split('&'); const m=parts[0];
+  const pose=parts.find(p=>p.indexOf('pose=')===0);
+  if(pose){ const v=pose.slice(5).split(',').map(Number); if(v.length===6&&v.every(isFinite)) q=v.map((x,i)=>Math.max(ALL[i].lo,Math.min(ALL[i].hi,x*DEG))); }
+  if(parts.indexOf('trail=1')>=0){ keepTrail=true; trailBtn.classList.add('on'); }
+  return ['manual','dance','circle','eight'].indexOf(m)>=0?m:'manual';
+}
+
+/* ---------- 検算（?selftest=1）：URDF 版と MuJoCo 版から別に出した手先位置（mm）と比べる ---------- */
+if(/[?&]selftest=1/.test(location.search)){
+  const cases=[[[0,0,0,0,0],[391.36,-0.01,226.47]],[[30,-20,40,15,60],[273.38,-143.42,96.02]],[[-80,70,-60,-45,-120],[103.13,402.54,205.17]]];
+  const res=cases.map(([qq,ref])=>{ const t=fk([...qq.map(v=>v*DEG),0]).tip; return Math.max(...t.map((v,i)=>Math.abs(v-ref[i]))); });
+  const ok=res.every(e=>e<0.02);
+  selftest='<span class="it '+(ok?'ok':'warn')+'">検算 '+(ok?'OK':'NG')+'：3 姿勢の手先の差 '+res.map(e=>e.toFixed(3)).join(' / ')+' mm（基準は小数 2 桁）</span>';
+}
+
+const m0=readHash(); setMode(m0); if(m0==='manual') writeHash();
+// ?pre=秒：動作をその秒数だけ先に進めておく（スクリーンショット確認用）
+const pre=+((/[?&]pre=([\d.]+)/.exec(location.search)||[])[1]||0);
+if(mode!=='manual' && pre>0){ for(let i=0;i<pre*30;i++){ advance(1/30); cur=build(q); recordTrail(); } }
+refresh();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

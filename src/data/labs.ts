@@ -129,6 +129,15 @@ export const labGroups: LabGroup[] = [
     ],
   },
   {
+    label: '機械と計測（道具の試作）',
+    items: [
+      { name: 'トロコグラフ（回る紙と回るペン）', url: '/trochograph/' },
+      { name: '6 軸アームの姿勢（順運動学）', url: '/arm-viewer/' },
+      { name: '二軸ジンバル（交わる 2 本の軸）', url: '/gimbal/' },
+      { name: '波形ビューア（オシロの全点拡大）', url: '/scope/' },
+    ],
+  },
+  {
     label: '畑の自動化',
     items: [
       { name: '畑の計器盤（土壌水分・給水履歴）', url: '/garden/' },
