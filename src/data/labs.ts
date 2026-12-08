@@ -131,6 +131,7 @@ export const labGroups: LabGroup[] = [
   {
     label: '機械と計測（道具の試作）',
     items: [
+      { name: 'ステップで歌う（モータ 2 軸のデュエット）', url: '/stepper-duet/' },
       { name: 'トロコグラフ（回る紙と回るペン）', url: '/trochograph/' },
       { name: '6 軸アームの姿勢（順運動学）', url: '/arm-viewer/' },
       { name: '二軸ジンバル（交わる 2 本の軸）', url: '/gimbal/' },
