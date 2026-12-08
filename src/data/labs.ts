@@ -45,6 +45,7 @@ export const labGroups: LabGroup[] = [
   {
     label: '電磁気',
     items: [
+      { name: '八木アンテナを設計する（NEC で 521 通り）', url: '/yagi-lab/' },
       { name: '電場プローブ', url: '/efield-probe/' },
       { name: '等電位の地図', url: '/equipotential/' },
       { name: '対称性とガウス面', url: '/gauss-symmetry/' },

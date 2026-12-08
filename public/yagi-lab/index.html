@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,nofollow" />
+<title>八木アンテナを、設計する ── NEC で解いたつまみのラボ</title>
+<style>
+  :root{
+    --teal:#3c7876;--red:#c2543d;--amber:#c9761f;--text:#1d1b17;--muted:#7d7568;--faint:#aaa49b;
+    --bg:#f5f2ec;--surface:#faf8f4;--border:#e3dbd0;--card:#fff;
+    --sans:'Zen Kaku Gothic New','Hiragino Sans','Yu Gothic UI','Yu Gothic','Meiryo',system-ui,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,'Cascadia Mono',Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html{max-width:100%;overflow-x:hidden;}
+  body{font-family:var(--sans);background:var(--bg);color:var(--text);line-height:1.6;overflow-x:hidden;
+    background-image:radial-gradient(circle at 1px 1px,#e9e4da 1px,transparent 0);background-size:22px 22px;}
+  .wrap{max-width:1060px;margin:0 auto;padding:24px 18px 56px;}
+  header{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px;flex-wrap:wrap;}
+  .brand{font-weight:700;font-size:25px;line-height:1.1;color:var(--text);}
+  .brand .a{color:var(--teal);}
+  .tag{font-size:12px;color:var(--muted);padding-bottom:3px;}
+  .back{margin-left:auto;font-size:12px;color:var(--muted);font-family:var(--mono);text-decoration:none;white-space:nowrap;}
+  .back:hover{color:var(--teal);}
+  .lead{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:15px 18px;margin-bottom:18px;
+    font-size:13px;color:#3a3a36;line-height:1.8;box-shadow:0 6px 20px -16px rgba(20,40,40,.4);}
+  .lead p{margin:0 0 .55rem;} .lead p:last-child{margin-bottom:0;}
+  .lead b{color:var(--text);}
+  .card-tool{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 6px 20px -16px rgba(20,40,40,.4);}
+  footer{text-align:center;color:var(--faint);font-size:11px;font-family:var(--mono);margin-top:14px;}
+
+  .ptitle{font-size:12px;color:var(--muted);padding:.5rem .75rem .25rem;line-height:1.5;}
+  .ptitle b{color:var(--text);}
+  .ptitle .k{font-family:var(--mono);font-size:11px;}
+  canvas{display:block;width:100%;touch-action:pan-y;}
+  #stage{min-width:0;border-radius:14px 14px 0 0;overflow:hidden;background:var(--surface);}
+
+  /* 読み取り：canvas の下を流れる情報バー（絶対配置のオーバーレイは使わない） */
+  #info{min-width:0;background:var(--surface);border-top:1px solid var(--border);padding:.5rem .75rem;
+    font-family:var(--mono);font-size:.74rem;color:var(--muted);line-height:1.75;overflow-wrap:anywhere;}
+  #info .stats>span{margin-right:1rem;display:inline-block;max-width:100%;}
+  #info b{color:var(--text);}
+  #info .dp{color:var(--teal);} #info .dn{color:var(--red);}
+  #info .q{font-family:var(--sans);color:#4a463f;font-size:.8rem;margin-top:.25rem;line-height:1.65;}
+  #info .q b{color:var(--amber);}
+
+  .knobbar{position:sticky;top:0;z-index:5;background:rgba(250,248,244,.97);border-top:1px solid var(--border);
+    border-bottom:1px solid var(--border);padding:.45rem .75rem;display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .7rem;}
+  .knobbar .kname{font-weight:700;font-size:.8rem;min-width:0;}
+  .knobbar input[type=range]{flex:1 1 170px;min-width:120px;accent-color:var(--amber);height:26px;}
+  .knobbar .kval{font-family:var(--mono);font-size:.8rem;color:var(--amber);font-weight:700;min-width:8.5em;white-space:nowrap;}
+  .ctrl{background:var(--surface);padding:.5rem .75rem .6rem;display:flex;flex-direction:column;gap:.4rem;}
+  .crow{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .35rem;font-size:.78rem;color:var(--muted);}
+  .crow .lbl{font-weight:700;color:var(--text);white-space:nowrap;min-width:3.6em;}
+  .crow .sep{width:.6rem;}
+  button{font:inherit;font-size:.74rem;font-weight:700;color:var(--text);background:var(--card);
+    border:1px solid var(--border);border-radius:8px;padding:.28rem .55rem;cursor:pointer;line-height:1.3;}
+  button:hover{border-color:var(--teal);}
+  button.on{background:var(--teal);color:#fff;border-color:var(--teal);}
+  button:disabled{opacity:.38;cursor:default;}
+  .crow .note{font-size:.72rem;color:var(--faint);}
+
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;border-top:1px solid var(--border);}
+  .panel{min-width:0;border-bottom:1px solid var(--border);border-right:1px solid var(--border);}
+  .span2{grid-column:span 2;} .span3{grid-column:1/-1;border-right:none;}
+  @media (max-width:880px){ .grid{grid-template-columns:repeat(2,minmax(0,1fr));} .span3{grid-column:1/-1;} .span2{grid-column:1/-1;border-right:none;} }
+  @media (max-width:560px){ .grid{grid-template-columns:minmax(0,1fr);} .span2,.span3{grid-column:auto;} .panel{border-right:none;} }
+  #notes{padding:.6rem .75rem .8rem;font-size:.72rem;color:var(--muted);line-height:1.7;border-radius:0 0 14px 14px;background:var(--surface);}
+  #notes b{color:var(--text);} #notes .mono{font-family:var(--mono);}
+  #err{display:none;padding:1rem;color:var(--red);font-size:.85rem;}
+
+  /* 解説ページの iframe 埋め込み時は枠を消す */
+  body.embed{background-image:none;background:var(--card);}
+  body.embed .wrap{max-width:none;margin:0;padding:0;}
+  body.embed header,body.embed .lead,body.embed footer{display:none;}
+  body.embed .card-tool{border:none;border-radius:0;box-shadow:none;}
+  body.embed #stage,body.embed #notes{border-radius:0;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span class="a">八木アンテナ</span>を、設計する</div>
+    <div class="tag">5 素子・437.825 MHz を NEC で解いて、つまみで触る</div>
+    <a class="back" href="/">← tnks1407</a>
+  </header>
+  <div class="lead">
+    <p><b>八木アンテナ</b>でケーブルにつながっているのは、<b>給電素子 DE</b> の 1 本だけ。後ろの<b>反射器 R</b> と前の<b>導波器 D1〜D3</b> は、どこにもつながっていないただの金属棒だよ。それでも電波は前へ集まる。給電素子の電流がつくる電波を受けて、ただの棒にも電流が流れる。その電流の<b>位相</b>（波の山が来るタイミング）が素子ごとに少しずつずれていて、前では足し合い、後ろでは打ち消し合う。理由はそれだけなんだ。</p>
+    <p>並んでいるのは、437.825 MHz 用に設計した 5 素子の八木を <b>NEC</b> で解いた結果。NEC は、素子を短い区間に刻み、各区間の電流を連立方程式で解くモーメント法のプログラムだよ。つまみを 1 本ずつ振った <b><span id="nPts">—</span> 通り</b>を先に全部計算してあって、スライダーはその計算点を引いているだけ。点と点の間を補って作った値は無い。</p>
+    <p>読み方：<b>dBi</b> は、全方向へ均等に出す仮想のアンテナより何 dB 強いか。<b>F/B</b> は前と真後ろの強さの比。<b>SWR</b> は、給電点のインピーダンスが 50 Ω からどれだけずれているか（1 なら完全に一致、大きいほどケーブルへ反射が返る）。<b>E 面</b>は素子を含む平面、<b>H 面</b>は素子に垂直な平面。</p>
+    <p>触り方：<b>つまみ</b>で素子を選び、スライダーで長さか位置を動かす。上の図の素子をタップしても選べる。灰色の破線は設計値。いちばん見てほしいのは <b>④ 電流の矢印</b>だよ。5 本の電流を「前へ行く分」と「後ろへ行く分」に分けて足すと、前は伸び、後ろは輪になって原点の近くへ戻る。その長さの比が、そのまま F/B になっている。</p>
+  </div>
+
+  <div class="card-tool">
+    <div id="err"></div>
+    <div id="stage">
+      <div class="ptitle">① <b>上から見た八木</b> ── 素子の色 = いまこの瞬間の電流（<span style="color:var(--teal)">緑 +</span> / <span style="color:var(--red)">赤 −</span>）、薄い帯 = 電流の大きさの分布。素子はタップで選べる。</div>
+      <canvas id="cAnt"></canvas>
+    </div>
+    <div id="info"><div class="stats" id="stats">読み込み中…</div><div class="q" id="hint"></div></div>
+    <div class="knobbar">
+      <span class="kname" id="kname">—</span>
+      <input type="range" id="slider" min="0" max="1" step="1" value="0" aria-label="つまみ" />
+      <span class="kval" id="kval">—</span>
+      <button id="bReset">設計値に戻す</button>
+      <button id="bPlay">一時停止</button>
+    </div>
+    <div class="ctrl">
+      <div class="crow" id="rowL"><span class="lbl">長さ</span></div>
+      <div class="crow" id="rowP"><span class="lbl">位置</span></div>
+      <div class="crow" id="rowF"><span class="lbl">周波数</span></div>
+      <div class="crow" id="rowE"><span class="lbl">環境</span></div>
+    </div>
+    <div class="grid">
+      <div class="panel"><div class="ptitle">② <b>指向性 E 面</b>（素子を含む面、上 = 素子の向き）<br><span class="k">外周 +12 dBi・中心 −25 dBi</span></div><canvas id="cE"></canvas></div>
+      <div class="panel"><div class="ptitle">③ <b>指向性 H 面</b>（素子に垂直な面、上 = +z）<br><span class="k">外周 +12 dBi・中心 −25 dBi</span></div><canvas id="cH"></canvas></div>
+      <div class="panel"><div class="ptitle">④ <b>電流の矢印を足す</b> ── 各素子の電流の総和に、光がそこまで進む遅れを掛けて頭と尾をつなぐ。<span style="color:var(--teal)">前へ</span> / <span style="color:var(--red)">後ろへ</span></div><canvas id="cPh"></canvas></div>
+      <div class="panel span2"><div class="ptitle">⑤ <b>横から見た波</b>（H 面の断面）── 色 = 素子の電流がつくるベクトルポテンシャル A<sub>y</sub>（電流を、距離に応じた遅れをつけて足し合わせた場。遠方では電場と同じ形）。1/r で薄まる分は補って描いている。</div><canvas id="cWave"></canvas></div>
+      <div class="panel"><div class="ptitle">⑥ <b>各素子の電流</b> ── 棒 = 中央の電流の大きさ（給電 1 V あたり）。時計 = 給電素子を基準にした位相（<b>時計回り = 遅れ</b>）。灰色の針 = 光がその素子まで進む遅れ。</div><canvas id="cBar"></canvas></div>
+      <div class="panel span3"><div class="ptitle">⑦ <b>周波数特性</b> ── SWR・前方利得・F/B。帯 = 435〜438 MHz、縦線 = いま見ている周波数。灰色 = 比べる相手。枠の外の値は枠の端に貼りつけて描く（SWR は 3 まで）。</div><canvas id="cSw"></canvas></div>
+    </div>
+    <div id="notes"></div>
+  </div>
+  <footer>tnks1407 — じっくり遊ぶ</footer>
+</div>
+<script>
+(function(){
+'use strict';
+if(window.self!==window.top)document.body.classList.add('embed');
+
+const TEAL='#3c7876',RED='#c2543d',AMBER='#c9761f',TEXT='#1d1b17',MUTED='#7d7568',FAINT='#aaa49b',SURF='#faf8f4',GRID='#e9e2d6';
+const MONO="'JetBrains Mono',ui-monospace,Consolas,monospace";
+const SANS="'Zen Kaku Gothic New','Hiragino Sans','Yu Gothic UI','Meiryo',sans-serif";
+const C_MM=299792.458;                      // λ[mm] = C_MM / f[MHz]
+const NAMES=['R','DE','D1','D2','D3'];
+const LONG=['反射器 R','給電素子 DE','導波器 D1','導波器 D2','導波器 D3'];
+const ENVS=[['free','自由空間'],['boom','ブーム'],['arm_ins','ブーム＋腕（絶縁）'],['arm_bond','ブーム＋腕（接合）']];
+const GMIN=-25,GMAX=12;
+const PERIOD=2200;                          // アニメーションの 1 周期 [ms]
+const $=id=>document.getElementById(id);
+
+let D=null, cur=null, ref=null;
+const st={knob:'L2',i:-1,env:'free'};
+let playing=!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+let phase0=0, tStart=performance.now(), pausedPhase=0.9;
+
+/* ---------------- canvas の用意（幅はビューポートにピン留め、DPR 上限 2） ---------------- */
+const CV={};
+function fit(id,aspect,minH,maxH){
+  const cv=$(id), w=Math.max(160,cv.parentElement.clientWidth);
+  let h=Math.round(w*aspect); h=Math.max(minH,Math.min(maxH,h));
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.style.height=h+'px'; cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  CV[id]={cv,ctx,w,h,dpr};
+}
+function layout(){
+  fit('cAnt',0.26,170,250); fit('cE',0.9,220,340); fit('cH',0.9,220,340); fit('cPh',0.9,220,340);
+  fit('cWave',0.62,200,440); fit('cBar',1.15,250,400); fit('cSw',0.3,250,320);
+}
+
+/* ---------------- データの読み出し ---------------- */
+const knobById=id=>D.knobs.find(k=>k.id===id);
+const envById=id=>D.env.find(e=>e.id===id);
+function swr(R,X){const g=Math.sqrt(((R-50)*(R-50)+X*X)/((R+50)*(R+50)+X*X));return (1+g)/(1-g);}
+function derive(s){
+  const f=s.f, lam=C_MM/f, k=2*Math.PI/lam, els=[];
+  for(let i=0;i<5;i++){
+    const L=s.L[i], x=s.p[i], c=s.c[i]; let y=[],dl=[],re=[],im=[];
+    if(Array.isArray(c)){                     // 格子の点: 中央→先端の半分だけ保存（y 対称）
+      const n=D.meta.nseg, h=(n-1)/2, d=L/n;
+      for(let j=0;j<n;j++){const o=Math.abs(j-h); y.push((j-h)*d); dl.push(d); re.push(c[2*o]); im.push(c[2*o+1]);}
+    }else{ y=c.y; dl=c.dl; for(let j=0;j<c.I.length/2;j++){re.push(c.I[2*j]); im.push(c.I[2*j+1]);} }
+    let Mr=0,Mi=0,ic=0,best=1e9;
+    for(let j=0;j<y.length;j++){Mr+=re[j]*dl[j]; Mi+=im[j]*dl[j]; if(Math.abs(y[j])<best){best=Math.abs(y[j]);ic=j;}}
+    els.push({L,x,y,dl,re,im,Mr,Mi,Ir:re[ic],Ii:im[ic]});
+  }
+  const dec=a=>a?Float32Array.from(a,v=>v/10):null;
+  const sw=s.sw||D.samples[0].sw, n=D.meta.sweep.n, fs=[],S=[],G=[],FB=[];
+  for(let j=0;j<n;j++){fs.push(D.meta.sweep.f0+j*D.meta.sweep.df); G.push(sw[0][j]/100); FB.push(sw[1][j]/100); S.push(swr(sw[2][j]/100,sw[3][j]/100));}
+  return {s,f,lam,k,els,E:dec(s.E),H:dec(s.H),Ex:dec(s.Ex),Hx:dec(s.Hx),fs,S,G,FB,env:!!s.id};
+}
+// 位相: 給電素子との差を「遅れ（度）」で。巻き数は、光の遅れに一番近いものを選ぶ（遅れ − 光の遅れ を −180..180 に）
+function phases(d){
+  const de=d.els[1], a0=Math.atan2(de.Ii,de.Ir);
+  return d.els.map(e=>{
+    const a=Math.atan2(e.Ii,e.Ir), lag=-(a-a0)*180/Math.PI, light=360*(e.x-de.x)/d.lam;
+    let r=lag-light; r=((r+180)%360+360)%360-180;
+    return {lag:light+r,light,res:r,amp:Math.hypot(e.Ir,e.Ii)};
+  });
+}
+// 電流の矢印: 素子 k の電流の総和 M_k に、前方へは e^{+jk x}、後方へは e^{-jk x}（NEC の時間因子 e^{jωt} のもとで）
+function arrows(d){
+  const fw=[],bk=[];
+  for(const e of d.els){
+    const c=Math.cos(d.k*e.x), s=Math.sin(d.k*e.x);
+    fw.push([e.Mr*c-e.Mi*s, e.Mr*s+e.Mi*c]);
+    bk.push([e.Mr*c+e.Mi*s, -e.Mr*s+e.Mi*c]);
+  }
+  const sum=a=>a.reduce((p,v)=>[p[0]+v[0],p[1]+v[1]],[0,0]);
+  const F=sum(fw),B=sum(bk);
+  return {fw,bk,F,B,fb:20*Math.log10(Math.hypot(F[0],F[1])/Math.hypot(B[0],B[1]))};
+}
+
+/* ---------------- ① 上から見た八木（アニメーション） ---------------- */
+const AX0=-190,AX1=770,AY=190;
+let antMap=null;
+function drawAnt(wt){
+  const {ctx,w,h}=CV.cAnt; ctx.clearRect(0,0,w,h); ctx.fillStyle=SURF; ctx.fillRect(0,0,w,h);
+  const padB=34,padT=16, s=Math.min((w-24)/(AX1-AX0),(h-padB-padT)/(2*AY));
+  const ox=12+((w-24)-(AX1-AX0)*s)/2-AX0*s, oy=padT+(h-padB-padT)/2;
+  const X=x=>ox+x*s, Y=y=>oy-y*s;
+  antMap={X,s,ox};
+  const d=cur, envId=st.env, hasBoom=envId==='boom'||envId.startsWith('arm');
+  // ブーム
+  const bx0=Math.min(...d.els.map(e=>e.x))-49, bx1=Math.max(...d.els.map(e=>e.x))+15;
+  ctx.save();
+  if(hasBoom){ ctx.fillStyle='#d9d0c2'; ctx.fillRect(X(-49),Y(6),(650)*s,12*s); }
+  else{ ctx.strokeStyle='#d6cdbf'; ctx.setLineDash([4,3]); ctx.strokeRect(X(bx0),Y(6),(bx1-bx0)*s,12*s); ctx.setLineDash([]); }
+  ctx.fillStyle=FAINT; ctx.font="10px "+SANS; ctx.textAlign='left';
+  ctx.fillText(hasBoom?'ブーム 650 mm（計算に入っている）':'点線 = ブーム（この計算には入っていない）',6,12);
+  if(envId.startsWith('arm')){
+    ctx.fillStyle='#b9ae9e'; ctx.fillRect(X(276-6),Y(20+6),12*s,12*s);
+    const lab='腕（紙面に垂直、300 mm）', tw=ctx.measureText(lab).width;
+    ctx.fillStyle='rgba(250,248,244,0.9)'; ctx.fillRect(X(276)+8,Y(20)-17,tw+4,14);
+    ctx.fillStyle=MUTED; ctx.fillText(lab,X(276)+10,Y(20)-6);
+  }
+  ctx.restore();
+  // 素子
+  let imax=1e-9; for(const e of d.els) for(let j=0;j<e.re.length;j++) imax=Math.max(imax,Math.hypot(e.re[j],e.im[j]));
+  const c=Math.cos(wt), sn=Math.sin(wt), sel=selectedEl();
+  d.els.forEach((e,i)=>{
+    const xp=X(e.x);
+    // 包絡 |I(y)|
+    ctx.beginPath();
+    for(let j=0;j<e.y.length;j++){const a=Math.hypot(e.re[j],e.im[j])/imax*11; ctx.lineTo(xp+a,Y(e.y[j]));}
+    for(let j=e.y.length-1;j>=0;j--){const a=Math.hypot(e.re[j],e.im[j])/imax*11; ctx.lineTo(xp-a,Y(e.y[j]));}
+    ctx.closePath(); ctx.fillStyle='rgba(60,120,118,0.13)'; ctx.fill();
+    // 瞬時値 Re(I e^{jωt})
+    ctx.lineWidth=4; ctx.lineCap='butt';
+    for(let j=0;j<e.y.length;j++){
+      const v=(e.re[j]*c-e.im[j]*sn)/imax, y0=e.y[j]-e.dl[j]/2, y1=e.y[j]+e.dl[j]/2;
+      ctx.strokeStyle=mix(v); ctx.beginPath(); ctx.moveTo(xp,Y(y0)); ctx.lineTo(xp,Y(y1)); ctx.stroke();
+    }
+    if(i===sel){ ctx.strokeStyle=AMBER; ctx.lineWidth=1.2; ctx.strokeRect(xp-8,Y(e.L/2)-3,16,e.L*s+6); }
+    ctx.fillStyle=i===sel?AMBER:TEXT; ctx.font="bold 11px "+MONO; ctx.textAlign='center';
+    ctx.fillText(NAMES[i],xp,h-padB+15);
+    ctx.fillStyle=i===sel?AMBER:MUTED; ctx.font="9.5px "+MONO;
+    ctx.fillText(fmt(e.L,1).replace(/\.0$/,''),xp,h-padB+27);
+  });
+  // 給電点
+  const de=d.els[1]; ctx.fillStyle='#fff'; ctx.strokeStyle=TEXT; ctx.lineWidth=1.2;
+  ctx.beginPath(); ctx.arc(X(de.x),Y(0),3.2,0,7); ctx.fill(); ctx.stroke();
+  // 前方
+  ctx.fillStyle=TEAL; ctx.font="bold 11px "+SANS; ctx.textAlign='right';
+  ctx.fillText('前方 →',w-10,Y(0)-8);
+  ctx.fillStyle=FAINT; ctx.font="9px "+MONO; ctx.textAlign='left';
+  ctx.fillText('長さ [mm]',4,h-padB+27);
+}
+function mix(v){ // v∈[-1,1] → 緑(+) / 赤(−)、0 は淡い地色
+  const a=Math.min(1,Math.abs(v)), t=Math.pow(a,0.6), b=[232,226,216];
+  const col=v>=0?[60,120,118]:[194,84,61];
+  return 'rgb('+Math.round(b[0]+(col[0]-b[0])*t)+','+Math.round(b[1]+(col[1]-b[1])*t)+','+Math.round(b[2]+(col[2]-b[2])*t)+')';
+}
+function selectedEl(){ const kb=knobById(st.knob); return (st.env==='free'&&kb.el>=0)?kb.el:-1; }
+
+/* ---------------- ②③ 極座標 ---------------- */
+function drawPolar(id,pat,ghost,xp,sign,upLabel){
+  const {ctx,w,h}=CV[id]; ctx.clearRect(0,0,w,h);
+  const cx=w/2, cy=h/2+2, R=Math.min(w,h)/2-20;
+  const rr=g=>R*Math.max(0,Math.min(1,(g-GMIN)/(GMAX-GMIN)));
+  ctx.lineWidth=1; ctx.strokeStyle=GRID;
+  for(const g of [10,0,-10,-20]){ctx.beginPath(); ctx.arc(cx,cy,rr(g),0,7); ctx.stroke();}
+  for(let a=0;a<360;a+=30){const t=a*Math.PI/180; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+R*Math.cos(t),cy-R*Math.sin(t)); ctx.stroke();}
+  ctx.strokeStyle='#cfc6b8'; ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.stroke();
+  ctx.fillStyle=FAINT; ctx.font="9px "+MONO; ctx.textAlign='left';
+  for(const g of [10,0,-10,-20]) ctx.fillText((g>0?'+':'')+g,cx+3,cy-rr(g)+10);
+  const path=(arr)=>{ctx.beginPath(); for(let i=0;i<=180;i++){const k=i%180, g=arr[k], t=sign*2*k*Math.PI/180, r=rr(g); const x=cx+r*Math.cos(t), y=cy-r*Math.sin(t); i?ctx.lineTo(x,y):ctx.moveTo(x,y);} ctx.closePath();};
+  if(ghost){ctx.strokeStyle='#9d9488'; ctx.lineWidth=1.2; ctx.setLineDash([4,3]); path(ghost); ctx.stroke(); ctx.setLineDash([]);}
+  path(pat); ctx.fillStyle='rgba(60,120,118,0.13)'; ctx.fill(); ctx.strokeStyle=TEAL; ctx.lineWidth=1.8; ctx.stroke();
+  if(xp){ctx.strokeStyle=AMBER; ctx.lineWidth=1.4; ctx.setLineDash([2,2]); path(xp); ctx.stroke(); ctx.setLineDash([]);}
+  ctx.font="10px "+SANS; ctx.fillStyle=MUTED;
+  ctx.textAlign='right'; ctx.fillText('前 0°',w-3,cy-4);
+  ctx.textAlign='left'; ctx.fillText('180° 後ろ',3,cy-4);
+  ctx.textAlign='center'; ctx.fillText(upLabel,cx,11);
+  if(xp){ctx.fillStyle=AMBER; ctx.textAlign='left'; ctx.fillText('点線 = 交差偏波',4,h-5);}
+}
+
+/* ---------------- ④ 電流の矢印 ---------------- */
+function drawArrows(){
+  const {ctx,w,h}=CV.cPh; ctx.clearRect(0,0,w,h);
+  const A=arrows(cur), Fm=Math.hypot(A.F[0],A.F[1]);
+  const ru=A.F[0]/Fm, iu=-A.F[1]/Fm;          // 前への和が右を向くように回す
+  const rot=v=>[v[0]*ru-v[1]*iu, v[0]*iu+v[1]*ru];
+  const chain=a=>{const p=[[0,0]]; for(const v of a){const r=rot(v), q=p[p.length-1]; p.push([q[0]+r[0],q[1]+r[1]]);} return p;};
+  const pf=chain(A.fw), pb=chain(A.bk), all=pf.concat(pb);
+  let x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0])),y0=Math.min(...all.map(p=>p[1])),y1=Math.max(...all.map(p=>p[1]));
+  const padT=14,padB=46,pad=16, sc=Math.min((w-2*pad)/((x1-x0)||1),(h-padT-padB)/((y1-y0)||1));
+  const ox=pad+((w-2*pad)-(x1-x0)*sc)/2-x0*sc, oy=padT+((h-padT-padB)-(y1-y0)*sc)/2+y1*sc;
+  const P=p=>[ox+p[0]*sc, oy-p[1]*sc];
+  ctx.strokeStyle=GRID; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(0,oy); ctx.lineTo(w,oy); ctx.moveTo(ox,padT-6); ctx.lineTo(ox,h-padB+4); ctx.stroke();
+  const drawChain=(pts,col)=>{
+    for(let i=1;i<pts.length;i++){
+      const a=P(pts[i-1]), b=P(pts[i]); arrow(ctx,a,b,col,2);
+      const m=[(a[0]+b[0])/2,(a[1]+b[1])/2], dx=b[0]-a[0], dy=b[1]-a[1], L=Math.hypot(dx,dy)||1;
+      ctx.fillStyle=col; ctx.font="9px "+MONO; ctx.textAlign='center';
+      ctx.fillText(NAMES[i-1], m[0]-dy/L*9, m[1]+dx/L*9+3);
+    }
+    const e=P(pts[pts.length-1]), o=P([0,0]);
+    ctx.strokeStyle=col; ctx.globalAlpha=0.5; ctx.setLineDash([5,3]); ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(o[0],o[1]); ctx.lineTo(e[0],e[1]); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1;
+  };
+  drawChain(pb,RED); drawChain(pf,TEAL);
+  ctx.fillStyle=TEXT; ctx.beginPath(); ctx.arc(ox,oy,2.5,0,7); ctx.fill();
+  const Bm=Math.hypot(A.B[0],A.B[1]);
+  ctx.font="10px "+MONO; ctx.textAlign='left';
+  ctx.fillStyle=TEAL; ctx.fillText('前へ  |Σ| = 1.000',8,h-padB+18);
+  ctx.fillStyle=RED; ctx.fillText('後ろへ |Σ| = '+(Bm/Fm).toFixed(3),8,h-padB+31);
+  ctx.fillStyle=TEXT; ctx.textAlign='right';
+  ctx.fillText('比 '+A.fb.toFixed(2)+' dB',w-8,h-padB+18);
+  ctx.fillStyle=MUTED; ctx.fillText('NEC の F/B '+cur.s.FB.toFixed(2)+' dB',w-8,h-padB+31);
+  if(cur.env){ctx.fillStyle=FAINT; ctx.textAlign='left'; ctx.font="9px "+SANS; ctx.fillText('※ ブーム・腕の電流は矢印に入れていない',8,h-4);}
+}
+function arrow(ctx,a,b,col,lw){
+  const dx=b[0]-a[0], dy=b[1]-a[1], L=Math.hypot(dx,dy); if(L<0.5)return;
+  const ux=dx/L, uy=dy/L, hl=Math.min(8,L*0.45);
+  ctx.strokeStyle=col; ctx.fillStyle=col; ctx.lineWidth=lw;
+  ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0]-ux*hl*0.8,b[1]-uy*hl*0.8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(b[0],b[1]); ctx.lineTo(b[0]-ux*hl-uy*hl*0.45,b[1]-uy*hl+ux*hl*0.45); ctx.lineTo(b[0]-ux*hl+uy*hl*0.45,b[1]-uy*hl-ux*hl*0.45); ctx.closePath(); ctx.fill();
+}
+
+/* ---------------- ⑤ 横から見た波（xz 面の A_y、アニメーション） ---------------- */
+// 解像度: hi = 手を止めた時、lo = スライダーを動かしている間（0.2 秒止まると hi で描き直す）
+const WRES={hi:[176,122],lo:[88,62]};
+const WV={NX:0,NZ:0,x0:-700,x1:1900,z0:-900,z1:900,Gr:null,Gi:null,norm:1,dirty:true,want:'hi',img:null,off:null};
+let waveTimer=null;
+function markWave(interactive){
+  WV.dirty=true; WV.want=interactive?'lo':'hi'; clearTimeout(waveTimer);
+  if(interactive) waveTimer=setTimeout(()=>{WV.want='hi'; WV.dirty=true; if(!playing) drawAnimated();},200);
+}
+// 波源: 各素子の電流を、中央の 1 区間と、そこから外へ 4 区間ずつのまとまりに束ねる（まとまりの電流の和を、その重心に置く）。
+// 4 区間 ≒ 4 cm。設計点で、束ねない計算との差は素子から 100 mm より外で色の目盛り（norm）の 0.22 %、100 mm 以内は最大 34 %（node で比較）。
+function waveSources(d){
+  const src=[], G=4;
+  for(const e of d.els){
+    const n=e.y.length; let ic=0; for(let j=1;j<n;j++) if(Math.abs(e.y[j])<Math.abs(e.y[ic])) ic=j;
+    const groups=[[ic,ic]];
+    for(let j=ic+1;j<n;j+=G) groups.push([j,Math.min(n-1,j+G-1)]);
+    for(let j=ic-1;j>=0;j-=G) groups.push([Math.max(0,j-G+1),j]);
+    for(const [a,b] of groups){
+      let wr=0,wi=0,ys=0,ws=0;
+      for(let j=a;j<=b;j++){wr+=e.re[j]*e.dl[j]; wi+=e.im[j]*e.dl[j]; ys+=e.y[j]*e.dl[j]; ws+=e.dl[j];}
+      const yc=ys/ws; src.push(e.x,yc*yc,wr,wi);
+    }
+  }
+  return src;
+}
+function computeWave(){
+  const res=WRES[WV.want]; if(WV.NX!==res[0]){WV.NX=res[0]; WV.NZ=res[1]; WV.off=null;}
+  const {NX,NZ,x0,x1,z0,z1}=WV, d=cur, k=d.k, a2=2.5*2.5;
+  const dx=(x1-x0)/NX, dz=(z1-z0)/NZ, half=NZ/2;
+  const Gr=new Float32Array(NX*NZ), Gi=new Float32Array(NX*NZ);
+  const src=waveSources(d);
+  const ns=src.length/4, xc=(Math.min(...d.els.map(e=>e.x))+Math.max(...d.els.map(e=>e.x)))/2;
+  const amps=[];
+  for(let iz=0;iz<half;iz++){                // z ≥ 0 だけ計算して鏡写し（素子は z=0 の面にある）
+    const z=(iz+0.5)*dz, z2=z*z;
+    for(let ix=0;ix<NX;ix++){
+      const x=x0+(ix+0.5)*dx; let fr=0,fi=0,rmin=1e9;
+      for(let q=0;q<ns;q++){
+        const ddx=x-src[4*q], R=Math.sqrt(ddx*ddx+src[4*q+1]+z2+a2), ph=-k*R, c=Math.cos(ph)/R, s=Math.sin(ph)/R;
+        fr+=src[4*q+2]*c-src[4*q+3]*s; fi+=src[4*q+2]*s+src[4*q+3]*c;
+        if(R<rmin)rmin=R;
+      }
+      const rc=Math.hypot(x-xc,z), comp=(rc+0.25*d.lam)/d.lam;
+      fr*=comp; fi*=comp;
+      const up=(half-1-iz)*NX+ix, dn=(half+iz)*NX+ix;
+      Gr[up]=fr; Gi[up]=fi; Gr[dn]=fr; Gi[dn]=fi;
+      if(rmin>90 && (ix+iz)%2===0) amps.push(Math.hypot(fr,fi));
+    }
+  }
+  amps.sort((p,q)=>p-q);
+  WV.norm=amps[Math.floor(amps.length*0.97)]||1; WV.Gr=Gr; WV.Gi=Gi; WV.dirty=false;
+  if(!WV.off){WV.off=document.createElement('canvas'); WV.off.width=NX; WV.off.height=NZ; WV.img=WV.off.getContext('2d').createImageData(NX,NZ);}
+}
+function drawWave(wt){
+  if(WV.dirty) computeWave();
+  const {ctx,w,h}=CV.cWave, {NX,NZ,x0,x1,z0,z1}=WV, px=WV.img.data, c=Math.cos(wt), s=Math.sin(wt), inv=1/WV.norm;
+  const b=[250,248,244], tp=[60,120,118], rd=[194,84,61];
+  for(let i=0;i<NX*NZ;i++){
+    const v=Math.tanh(1.5*(WV.Gr[i]*c-WV.Gi[i]*s)*inv), t=Math.abs(v), col=v>=0?tp:rd;
+    px[4*i]=b[0]+(col[0]-b[0])*t; px[4*i+1]=b[1]+(col[1]-b[1])*t; px[4*i+2]=b[2]+(col[2]-b[2])*t; px[4*i+3]=255;
+  }
+  WV.off.getContext('2d').putImageData(WV.img,0,0);
+  ctx.imageSmoothingEnabled=true; ctx.clearRect(0,0,w,h); ctx.drawImage(WV.off,0,0,w,h);
+  const X=x=>(x-x0)/(x1-x0)*w, Z=z=>(z1-z)/(z1-z0)*h, envId=st.env;
+  if(envId!=='free'){
+    ctx.fillStyle='rgba(120,110,96,0.45)'; ctx.fillRect(X(-49),Z(-9),X(601)-X(-49),Z(-21)-Z(-9));
+    if(envId.startsWith('arm')) ctx.fillRect(X(270),Z(209),X(282)-X(270),Z(-91)-Z(209));
+  }
+  cur.els.forEach((e,i)=>{
+    ctx.fillStyle=TEXT; ctx.beginPath(); ctx.arc(X(e.x),Z(0),2.6,0,7); ctx.fill();
+    ctx.font="9px "+MONO; ctx.textAlign='center'; ctx.fillText(NAMES[i],X(e.x),Z(0)+(i%2?-7:14));
+  });
+  ctx.fillStyle='rgba(250,248,244,0.85)'; ctx.fillRect(0,h-18,w,18);
+  ctx.fillStyle=MUTED; ctx.font="9.5px "+MONO; ctx.textAlign='left';
+  const lpx=X(x0+cur.lam)-X(x0);
+  ctx.strokeStyle=MUTED; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(8,h-9); ctx.lineTo(8+lpx,h-9); ctx.moveTo(8,h-13); ctx.lineTo(8,h-5); ctx.moveTo(8+lpx,h-13); ctx.lineTo(8+lpx,h-5); ctx.stroke();
+  ctx.fillText('λ = '+cur.lam.toFixed(1)+' mm',14+lpx,h-5);
+  ctx.textAlign='right'; ctx.fillStyle=TEAL; ctx.font="bold 10px "+SANS; ctx.fillText('前方 →',w-6,h-5);
+  if(envId!=='free'){ctx.fillStyle=MUTED; ctx.font="9px "+SANS; ctx.textAlign='left'; ctx.fillText('灰色 = ブーム・腕（その電流は波の絵に入れていない）',6,12);}
+}
+
+/* ---------------- ⑥ 電流の大きさと位相 ---------------- */
+function drawBars(){
+  const {ctx,w,h}=CV.cBar; ctx.clearRect(0,0,w,h);
+  const ph=phases(cur), refPh=ref?phases(ref):null, cw=w/5;
+  const amax=Math.max(30,...ph.map(p=>p.amp));
+  const dr=Math.max(16,Math.min(cw*0.44,40,(h-16-50-20-30)/2*0.9));
+  const barTop=16, barH=Math.max(50,h-16-20-2*dr-34), dialY=barTop+barH+20+dr;
+  ctx.strokeStyle=GRID; ctx.beginPath(); ctx.moveTo(4,barTop+barH); ctx.lineTo(w-4,barTop+barH); ctx.stroke();
+  const sel=selectedEl();
+  ph.forEach((p,i)=>{
+    const cx=cw*(i+0.5), bw=Math.min(22,cw*0.36), bh=p.amp/amax*barH;
+    if(refPh){const rh=refPh[i].amp/amax*barH; ctx.strokeStyle='#9d9488'; ctx.setLineDash([3,2]); ctx.strokeRect(cx-bw/2-3,barTop+barH-rh,bw+6,rh); ctx.setLineDash([]);}
+    ctx.fillStyle=i===1?AMBER:TEAL; ctx.fillRect(cx-bw/2,barTop+barH-bh,bw,bh);
+    ctx.fillStyle=TEXT; ctx.font="9.5px "+MONO; ctx.textAlign='center';
+    ctx.fillText(p.amp.toFixed(1),cx,barTop+barH-bh-4);
+    ctx.fillStyle=i===sel?AMBER:TEXT; ctx.font="bold 10px "+MONO; ctx.fillText(NAMES[i],cx,barTop+barH+13);
+    // 時計
+    const cy=dialY;
+    ctx.strokeStyle='#cfc6b8'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(cx,cy,dr,0,7); ctx.stroke();
+    ctx.strokeStyle=GRID; ctx.beginPath(); ctx.moveTo(cx,cy-dr); ctx.lineTo(cx,cy-dr+4); ctx.stroke();
+    const hand=(deg,len,col,lw,dash)=>{const t=deg*Math.PI/180; ctx.strokeStyle=col; ctx.lineWidth=lw; ctx.setLineDash(dash||[]); ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+len*Math.sin(t),cy-len*Math.cos(t)); ctx.stroke(); ctx.setLineDash([]);};
+    hand(p.light,dr*0.95,'#b3aa9c',1.2,[3,2]);
+    hand(p.lag,dr*0.85,i===1?AMBER:TEAL,2.2);
+    ctx.fillStyle=TEXT; ctx.beginPath(); ctx.arc(cx,cy,2,0,7); ctx.fill();
+    ctx.font="9px "+MONO; ctx.textAlign='center';
+    ctx.fillStyle=TEXT; ctx.fillText('遅れ '+Math.round(p.lag)+'°',cx,cy+dr+13);
+    ctx.fillStyle=FAINT; ctx.fillText('光 '+Math.round(p.light)+'°',cx,cy+dr+24);
+  });
+  ctx.fillStyle=FAINT; ctx.font="9px "+MONO; ctx.textAlign='left'; ctx.fillText('mA',4,10);
+}
+
+/* ---------------- ⑦ 周波数特性 ---------------- */
+function drawSweep(){
+  const {ctx,w,h}=CV.cSw; ctx.clearRect(0,0,w,h);
+  const d=cur, g=ref, fs=d.fs, f0=fs[0], f1=fs[fs.length-1];
+  const L=50,Rm=12,T=8,B=22, gap=10, sh=(h-T-B-2*gap)/3;
+  const X=f=>L+(f-f0)/(f1-f0)*(w-L-Rm);
+  const strips=[
+    {key:'S',name:'SWR',lo:1,hi:3,ticks:[1,1.5,2,3],col:AMBER},
+    {key:'G',name:'利得 dBi',lo:4,hi:12,ticks:[4,8,12],col:TEAL},
+    {key:'FB',name:'F/B dB',lo:0,hi:35,ticks:[0,10,20,30],col:RED},
+  ];
+  strips.forEach((sp,si)=>{
+    const top=T+si*(sh+gap), Y=v=>top+sh-(Math.max(sp.lo,Math.min(sp.hi,v))-sp.lo)/(sp.hi-sp.lo)*sh;
+    ctx.fillStyle='rgba(201,118,31,0.08)'; ctx.fillRect(X(435),top,X(438)-X(435),sh);
+    ctx.strokeStyle=GRID; ctx.lineWidth=1;
+    for(const t of sp.ticks){ctx.beginPath(); ctx.moveTo(L,Y(t)); ctx.lineTo(w-Rm,Y(t)); ctx.stroke();}
+    for(let f=Math.ceil(f0/10)*10;f<=f1;f+=10){ctx.beginPath(); ctx.moveTo(X(f),top); ctx.lineTo(X(f),top+sh); ctx.stroke();}
+    ctx.fillStyle=FAINT; ctx.font="9px "+MONO; ctx.textAlign='right';
+    for(const t of sp.ticks) ctx.fillText(String(t),L-4,Y(t)+3);
+    ctx.save(); ctx.fillStyle=MUTED; ctx.font="9.5px "+SANS; ctx.textAlign='left'; ctx.fillText(sp.name,L+4,top+10); ctx.restore();
+    const line=(arr,col,lw,dash)=>{ctx.strokeStyle=col; ctx.lineWidth=lw; ctx.setLineDash(dash||[]); ctx.beginPath(); arr.forEach((v,j)=>{const x=X(fs[j]), y=Y(v); j?ctx.lineTo(x,y):ctx.moveTo(x,y);}); ctx.stroke(); ctx.setLineDash([]);};
+    if(g) line(g[sp.key],'#9d9488',1.2,[4,3]);
+    line(d[sp.key],sp.col,1.8);
+    ctx.strokeStyle=TEXT; ctx.lineWidth=1; ctx.setLineDash([2,2]); ctx.beginPath(); ctx.moveTo(X(d.f),top); ctx.lineTo(X(d.f),top+sh); ctx.stroke(); ctx.setLineDash([]);
+  });
+  ctx.fillStyle=FAINT; ctx.font="9px "+MONO; ctx.textAlign='center';
+  for(let f=Math.ceil(f0/10)*10;f<=f1;f+=10) ctx.fillText(String(f)+(f===Math.floor(f1/10)*10?' MHz':''),X(f)-(f===Math.floor(f1/10)*10?14:0),h-8);
+}
+
+/* ---------------- 読み取り（情報バー） ---------------- */
+function fmt(v,n){return Number(v).toFixed(n);}
+function delta(v,r,n,unit,goodUp){
+  if(r==null) return '';
+  const dv=v-r; if(Math.abs(dv)<Math.pow(10,-n)/2) return ' <span style="color:var(--faint)">（比較と同じ）</span>';
+  const good=goodUp===null?null:(goodUp?dv>0:dv<0);
+  return ' <span class="'+(good===null?'':(good?'dp':'dn'))+'">('+(dv>0?'+':'')+dv.toFixed(n)+unit+')</span>';
+}
+const HINTS={
+  L0:'問い：反射器を短くしていくと、⑥ の R の時計と ④ の赤い輪はどう変わる？ <b>後ろへの漏れ</b>が増えるのは、なぜだろう。',
+  L1:'問い：給電素子の長さを変えても、② ③ のパターンはほとんど動かない。では、<b>何が動いている</b>？ 情報バーの X（リアクタンス）の符号を見て。',
+  L2:'問い：D1 を給電素子（DE）より長くしていくと、<b>ビームはどちらを向く</b>？ ④ の矢印で、前と後ろのどちらが伸びるかを見て。',
+  L3:'問い：D2 を長くしていくと、どこで崩れ始める？ そのとき ⑥ の D2 の時計の針はどこにいる？',
+  L4:'問い：最後の導波器を長くすると利得は少し上がる。でも、<b>何と引き換え</b>になっている？',
+  P0:'問い：反射器を後ろへ離していくと、F/B と SWR はそれぞれどちらへ動く？ 一つのつまみで二つが逆へ動くのが、設計の悩みどころだよ。',
+  P1:'問い：給電素子を反射器に寄せていくと、給電点の抵抗 R はどうなる？ 近すぎると何が困る？',
+  P2:'1 本動かすと、両隣との間隔が同時に変わる。問い：SWR がいちばん敏感なのは、どの素子を動かしたとき？',
+  P3:'問い：F/B が急に大きくなる位置がある。そこで ④ の赤い矢印はどうなっている？ そこを「設計点」に選ばなかった理由は、ほかのグラフにあるかも。',
+  P4:'問い：最後の導波器を前へ出すと、ブームは長くなる。利得はどれだけ得をする？',
+  f:'問い：周波数を上げるのは、素子を全部同じ割合で長くするのと同じことだよ。D1 だけを長くしたとき（長さ D1）と見比べて。460 MHz あたりで何が起きる？',
+  boom:'ブーム（12 mm 角のアルミ管）を入れたモデル。灰色の破線 = 素子だけ。差はどこに、どれくらい出ている？',
+  arm_ins:'ローテーターの腕（12 mm 角・300 mm のアルミ、素子に垂直）がブームの横にある。灰色 = ブームだけ。パターンはほぼ重なる。では、<b>橙の点線（交差偏波）</b>は？',
+  arm_bond:'腕がブームと電気的につながっている場合。絶縁のときと比べて、交差偏波はどちらへ動く？',
+};
+function writeInfo(){
+  const s=cur.s, r=ref?ref.s:null, ph=phases(cur);
+  const swrv=s.S, extra=ph[4].lag-ph[0].lag-(ph[4].light-ph[0].light);
+  let html='<span>前方利得 <b>'+fmt(s.G,2)+' dBi</b>'+delta(s.G,r&&r.G,2,'',true)+'</span>'+
+    '<span>F/B <b>'+fmt(s.FB,1)+' dB</b>'+delta(s.FB,r&&r.FB,1,'',true)+'</span>'+
+    '<span>SWR <b>'+fmt(swrv,3)+'</b>'+delta(swrv,r&&r.S,3,'',false)+'</span>'+
+    '<span>Z = <b>'+fmt(s.R,1)+(s.X>=0?' + j':' − j')+fmt(Math.abs(s.X),1)+' Ω</b></span>'+
+    '<span>半値幅（−3 dB の全幅） E <b>'+fmt(s.bwE,1)+'°</b> / H <b>'+fmt(s.bwH,1)+'°</b></span>'+
+    '<span>周波数 <b>'+fmt(s.f,3)+' MHz</b>（λ = '+fmt(cur.lam,1)+' mm）</span>'+
+    '<span>R→D3 の「光の遅れより余分な遅れ」 <b>'+Math.round(extra)+'°</b></span>';
+  if(cur.env) html+='<span>交差偏波（前方利得との比） <b>'+(s.xpol<=-99?'なし':fmt(s.xpol,1)+' dB')+'</b></span>';
+  html+='<br><span style="color:var(--faint)">比較（灰色）＝ '+(ref?(cur.env?envById(ref.s.id).label:'設計値'):'—（いまが設計値）')+'</span>';
+  $('stats').innerHTML=html;
+  $('hint').innerHTML=cur.env?HINTS[st.env]:HINTS[st.knob]||'';
+}
+
+/* ---------------- UI ---------------- */
+function buildUI(){
+  const mk=(row,id,label)=>{const b=document.createElement('button'); b.textContent=label; b.dataset.k=id; b.onclick=()=>{selectKnob(id);}; $(row).appendChild(b);};
+  for(let i=0;i<5;i++) mk('rowL','L'+i,NAMES[i]);
+  for(let i=0;i<5;i++) mk('rowP','P'+i,NAMES[i]);
+  mk('rowF','f','観測周波数');
+  const n=document.createElement('span'); n.className='note'; n.textContent='（素子は設計値のまま）'; $('rowF').appendChild(n);
+  for(const [id,label] of ENVS){const b=document.createElement('button'); b.textContent=label; b.dataset.e=id; b.onclick=()=>{st.env=id; update();}; $('rowE').appendChild(b);}
+  const en=document.createElement('span'); en.className='note'; en.id='envNote'; $('rowE').appendChild(en);
+  $('slider').addEventListener('input',()=>{st.i=+$('slider').value; schedule();});
+  $('bReset').onclick=()=>{const kb=knobById(st.knob); st.i=kb.d; st.env='free'; update();};
+  $('bPlay').onclick=()=>{ if(playing){pausedPhase=curPhase(); playing=false;} else {tStart=performance.now()-pausedPhase/(2*Math.PI)*PERIOD; playing=true; loop();} syncUI(); drawAnimated(); };
+  // 上の図: タップで素子を選ぶ。位置のつまみの時は横にドラッグで動かせる
+  const cv=$('cAnt'); let drag=false;
+  const elAt=ev=>{const r=cv.getBoundingClientRect(), x=ev.clientX-r.left; let best=-1,bd=24; cur.els.forEach((e,i)=>{const dd=Math.abs(antMap.X(e.x)-x); if(dd<bd){bd=dd;best=i;}}); return best;};
+  cv.addEventListener('pointerdown',ev=>{
+    if(!cur) return; const i=elAt(ev); if(i<0) return;
+    const kb=knobById(st.knob), kind=kb.kind==='P'?'P':'L';
+    if(st.env!=='free'){st.env='free';}
+    if(!(kb.kind===kind&&kb.el===i)){ st.knob=kind+i; st.i=knobById(st.knob).d; }
+    if(kind==='P'){drag=true; cv.setPointerCapture(ev.pointerId);}
+    update();
+  });
+  cv.addEventListener('pointermove',ev=>{
+    if(!drag) return; const kb=knobById(st.knob), r=cv.getBoundingClientRect();
+    const xmm=(ev.clientX-r.left-antMap.ox)/antMap.s; let bi=0,bd=1e9;
+    kb.values.forEach((v,j)=>{const dd=Math.abs(v-xmm); if(dd<bd){bd=dd;bi=j;}});
+    if(bi!==st.i){st.i=bi; schedule();}
+  });
+  const end=()=>{drag=false;}; cv.addEventListener('pointerup',end); cv.addEventListener('pointercancel',end);
+}
+function selectKnob(id){ st.knob=id; st.i=knobById(id).d; st.env='free'; update(); }
+function syncUI(){
+  const kb=knobById(st.knob), free=st.env==='free';
+  document.querySelectorAll('button[data-k]').forEach(b=>{b.classList.toggle('on',free&&b.dataset.k===st.knob); b.disabled=false;});
+  document.querySelectorAll('button[data-e]').forEach(b=>b.classList.toggle('on',b.dataset.e===st.env));
+  const sl=$('slider'); sl.max=kb.values.length-1; sl.value=st.i; sl.disabled=!free;
+  const v=kb.values[st.i];
+  let name,val;
+  if(kb.kind==='L'){name=LONG[kb.el]+' の長さ'; val=fmt(v,1)+' mm';}
+  else if(kb.kind==='P'){name=LONG[kb.el]+' の位置'; val='x = '+fmt(v,0)+' mm';}
+  else {name='観測周波数'; val=fmt(v,v%1?3:0)+' MHz';}
+  if(free && st.i!==kb.d) val+='（設計 '+(kb.kind==='f'?fmt(kb.values[kb.d],3):fmt(kb.values[kb.d],kb.kind==='L'?1:0))+'）';
+  $('kname').textContent=free?name:'環境の切り替え中（設計寸法だけで計算してある）';
+  $('kval').textContent=free?val:'';
+  $('envNote').textContent=free?'':'つまみは「自由空間」のときだけ。素子のボタンで戻る。';
+  $('bPlay').textContent=playing?'一時停止':'動かす';
+}
+// ハッシュ深リンク（#k=つまみ&v=値&env=環境）。replaceState はブラウザが回数を間引くので、動きが止まってから書く
+let hashTimer=null;
+function writeHash(){
+  clearTimeout(hashTimer);
+  hashTimer=setTimeout(()=>{
+    const kb=knobById(st.knob), h='#k='+st.knob+'&v='+kb.values[st.i]+'&env='+st.env;
+    if(location.hash!==h) history.replaceState(null,'',h);
+  },300);
+}
+function readHash(){
+  const q=new URLSearchParams(location.hash.replace(/^#/,''));
+  const k=q.get('k'); if(k&&knobById(k)) st.knob=k;
+  const kb=knobById(st.knob); st.i=kb.d;
+  const v=parseFloat(q.get('v')); if(isFinite(v)){let bi=0,bd=1e9; kb.values.forEach((x,j)=>{if(Math.abs(x-v)<bd){bd=Math.abs(x-v);bi=j;}}); st.i=bi;}
+  const e=q.get('env'); if(e&&ENVS.some(x=>x[0]===e)) st.env=e;
+}
+
+/* ---------------- 更新と描画のループ ---------------- */
+let pending=false;
+function schedule(){ if(pending) return; pending=true; requestAnimationFrame(()=>{pending=false; update(true);}); }
+function update(interactive){
+  const kb=knobById(st.knob); let s,r;
+  if(st.env==='free'){ s=D.samples[kb.s[st.i]]; r=D.samples[0]; }
+  else { s=envById(st.env); r=envById(st.env==='boom'?'free3':'boom'); }
+  cur=derive(s); ref=(s===r)?null:derive(r);
+  markWave(!!interactive); drawStatic(); writeInfo(); syncUI(); writeHash();
+  if(!playing) drawAnimated();
+}
+function drawStatic(){
+  drawPolar('cE',cur.E,ref&&ref.E,cur.Ex,1,'↑ 素子の向き（+y）');
+  drawPolar('cH',cur.H,ref&&ref.H,cur.Hx,-1,'↑ +z（素子に垂直）');
+  drawArrows(); drawBars(); drawSweep();
+}
+function curPhase(){ return playing?((performance.now()-tStart)/PERIOD)*2*Math.PI:pausedPhase; }
+function drawAnimated(){ const wt=curPhase(); drawAnt(wt); drawWave(wt); }
+function loop(){ if(!playing) return; drawAnimated(); requestAnimationFrame(loop); }
+
+let rt=null;
+window.addEventListener('resize',()=>{clearTimeout(rt); rt=setTimeout(()=>{layout(); if(cur){drawStatic(); drawAnimated();}},120);});
+
+function notes(){
+  const m=D.meta, c=m.checks;
+  $('nPts').textContent=String(D.samples.length);
+  $('notes').innerHTML=
+    '<b>計算の中身</b>：'+m.model+' つまみの格子は '+D.samples.length+' 点（長さ 2 mm 刻み・位置 5 mm 刻み・周波数 1 MHz 刻み）、環境の切り替えは設計寸法で 4 通り（ブーム = 12 mm 角アルミを線の格子で、腕 = 12 mm 角 300 mm）。各点で 410〜470 MHz を 1 MHz 刻みで掃引。<br>'+
+    '<b>検算</b>：④ の矢印の和から出した F/B と NEC の F/B の差は、全点で最大 <span class="mono">'+c.fb_phasor_max_diff+' dB</span>。素子ごとの電流の総和だけで組み立てた H 面と NEC の H 面の差は、全点で最大 <span class="mono">'+c.hplane_from_currents_max_diff+' dB</span>（−30 dB より上）。<br>'+
+    '<b>このページで言えないこと</b>：つまみは 1 本ずつ（2 本を同時に動かした組み合わせは計算していない）。⑤ の波はブーム・腕の電流を含まず、素子の電流は 4 区間（約 4 cm）ずつ束ねて足している（設計点で比べると、束ねない計算との差は素子から 10 cm より外で色の目盛りの 0.3 % 未満。10 cm 以内は粗い）。実物の測定値ではなく、すべてシミュレーションの値。樹脂の保持部品や工作の誤差は入っていない。<br>'+
+    '<span class="mono" style="color:var(--faint)">生成 '+m.generated+' / '+m.script+'</span>';
+}
+
+function init(){
+  fetch('yagi-lab-data.json').then(r=>{if(!r.ok) throw new Error('HTTP '+r.status); return r.json();}).then(data=>{
+    D=data; buildUI(); readHash(); layout(); notes(); update();
+    if(playing) loop(); else drawAnimated();
+  }).catch(e=>{
+    $('err').style.display='block';
+    $('err').textContent='データ（yagi-lab-data.json）を読めなかった：'+e.message+'。file:// で開いた場合は、フォルダで python -m http.server を立てて http:// から開いてね。';
+    $('stats').textContent='—';
+  });
+}
+init();
+})();
+</script>
+</body>
+</html>
