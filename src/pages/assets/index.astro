@@ -1,0 +1,125 @@
+---
+// 資産の棚 ── 作った物を 1 枚に並べる（正本は src/data/assets.ts）。
+// サイト内の widget（url が / で始まる物）は、public/ にまだ無ければ自動で伏せる（作りかけを出さないため）。
+import fs from 'node:fs';
+import path from 'node:path';
+import { assetGroups, statusLabel } from '../../data/assets';
+import { labCount } from '../../data/labs';
+
+const exists = (url?: string) => {
+  if (!url || !url.startsWith('/')) return true;
+  return fs.existsSync(path.join(process.cwd(), 'public', url, 'index.html'));
+};
+const groups = assetGroups
+  .map((g) => ({ ...g, items: g.items.filter((it) => exists(it.url)) }))
+  .filter((g) => g.items.length);
+const all = groups.flatMap((g) => g.items);
+const count = (s: string) => all.filter((a) => a.status === s).length;
+---
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="これまでに作ったシミュレータと道具の一覧。何を入れると何が出るか、ほかに使い回せる芯は何か。" />
+    <link rel="icon" href="/favicon.ico" />
+    <title>資産の棚 — TNKS1407</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+    <style>
+      :root{
+        --bg:#f5f2ec;--surface:#faf8f4;--card:#fff;--border:#e3dbd0;--border-dim:#ede8e0;
+        --teal:#3c7876;--red:#c2543d;--amber:#c9761f;--sand:#9a7b43;
+        --text:#1d1b17;--text-muted:#7d7568;--text-faint:#aaa49b;--dot:#cfc9be;
+      }
+      *{margin:0;padding:0;box-sizing:border-box;}
+      body{font-family:'Zen Kaku Gothic New',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;
+        background-image:radial-gradient(circle,var(--dot) 1px,transparent 0);background-size:20px 20px;line-height:1.7;}
+      header{position:sticky;top:0;z-index:100;background:rgba(245,242,236,0.9);backdrop-filter:blur(14px);border-bottom:1px solid var(--border);}
+      .header-inner{max-width:960px;margin:0 auto;height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 1.3rem;}
+      .brand{font-weight:700;letter-spacing:.02em;}
+      .brand a{color:var(--text);text-decoration:none;}
+      .nav a{color:var(--text-muted);text-decoration:none;font-size:.9rem;margin-left:1rem;}
+      .nav a:hover{color:var(--teal);}
+      main{max-width:960px;margin:0 auto;padding:2.4rem 1.3rem 4rem;}
+      .hero h1{font-size:1.9rem;font-weight:700;}
+      .hero p{color:var(--text-muted);margin-top:.6rem;max-width:48rem;}
+      .legend{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin-top:.9rem;font-size:.82rem;color:var(--text-muted);}
+      .legend span{display:inline-flex;align-items:center;gap:.35rem;}
+      h2{font-size:1.1rem;font-weight:700;margin:2.4rem 0 .4rem;padding-bottom:.35rem;border-bottom:1px solid var(--border);}
+      .gnote{font-size:.85rem;color:var(--text-muted);margin-bottom:.6rem;}
+      .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:.7rem;margin-top:.7rem;}
+      .card{display:flex;flex-direction:column;gap:.3rem;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:.8rem .9rem;
+        text-decoration:none;color:var(--text);}
+      a.card:hover{border-color:var(--teal);}
+      a.card:hover .nm{color:var(--teal);}
+      .top{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;}
+      .nm{font-weight:700;font-size:.98rem;}
+      .st{font-size:.66rem;font-weight:700;font-family:'JetBrains Mono',monospace;border-radius:999px;padding:.05rem .5rem;white-space:nowrap;}
+      .st-live{color:var(--teal);border:1px solid var(--teal);}
+      .st-mock{color:var(--amber);border:1px solid var(--amber);}
+      .st-back{color:var(--text-muted);border:1px dashed var(--text-faint);}
+      .what{font-size:.86rem;}
+      .io{font-family:'JetBrains Mono','Zen Kaku Gothic New',monospace;font-size:.76rem;color:var(--text-muted);background:var(--surface);
+        border-radius:6px;padding:.2rem .45rem;}
+      .core{font-size:.78rem;color:var(--sand);}
+      .core::before{content:"芯：";font-weight:700;}
+      .back{background:transparent;border-style:dashed;}
+      .meta{font-family:'JetBrains Mono',monospace;font-size:.78rem;color:var(--text-faint);margin-top:.7rem;}
+      .more a{color:var(--teal);font-weight:700;text-decoration:none;}
+      footer{max-width:960px;margin:0 auto;padding:1.5rem 1.3rem 3rem;color:var(--text-faint);font-size:.78rem;}
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="header-inner">
+        <div class="brand"><a href="/">TNKS1407</a></div>
+        <nav class="nav">
+          <a href="/">Home</a>
+          <a href="/workshop/">工房</a>
+          <a href="/docs/">解説</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>資産の棚</h1>
+        <p>これまでに作ったシミュレータと道具を、1 枚に並べた棚。それぞれ「何を入れると何が出るか」と、ほかの事に使い回せる芯を書いている。次に何か作る時の手がかりにするための地図。モックは雑に動く段階の物で、中身は近似や偽のデータのこともある。</p>
+        <div class="legend">
+          <span><span class="st st-live">{statusLabel.live}</span>公開して動いている</span>
+          <span><span class="st st-mock">{statusLabel.mock}</span>雑に動く試作（近似・偽データあり）</span>
+          <span><span class="st st-back">{statusLabel.back}</span>画面はまだ無い（説明だけ）</span>
+        </div>
+        <p class="meta">公開中 {count('live')} ／ モック {count('mock')} ／ 裏の道具 {count('back')} ／ ほかに小さな実験 {labCount} 個</p>
+      </section>
+
+      {groups.map((g) => (
+        <section>
+          <h2>{g.label}</h2>
+          {g.note && <p class="gnote">{g.note}</p>}
+          <div class="grid">
+            {g.items.map((it) => {
+              const inner = (
+                <>
+                  <div class="top"><span class="nm">{it.name}</span><span class={`st st-${it.status}`}>{statusLabel[it.status]}</span></div>
+                  <div class="what">{it.what}</div>
+                  {it.io && <div class="io">{it.io}</div>}
+                  {it.core && <div class="core">{it.core}</div>}
+                </>
+              );
+              return it.url
+                ? <a class="card" href={it.url} target={it.url.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer">{inner}</a>
+                : <div class="card back">{inner}</div>;
+            })}
+          </div>
+        </section>
+      ))}
+
+      <h2>小さな実験</h2>
+      <p class="gnote more">通信・波・結晶・電磁気などの小さな widget が {labCount} 個ある。一覧は <a href="/workshop/">工房</a> の「触れる実験」に。</p>
+    </main>
+
+    <footer>資産の棚 ── 作った物は、ここで思い出せる。</footer>
+  </body>
+</html>
