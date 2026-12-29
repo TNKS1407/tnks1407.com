@@ -1,0 +1,34 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>おみくじ機に USB で書き込む</title>
+<style>body{font:17px/1.7 system-ui,sans-serif;background:#fdf8ef;color:#2b2420;margin:0;padding:18px;max-width:560px}h1{font-size:22px;color:#b3261e;border-bottom:2px solid #b3261e;padding-bottom:6px}button{font:inherit;font-weight:700;display:block;width:100%;padding:16px;margin:12px 0;border:2px solid #2b2420;border-radius:14px;background:#fff}button.go{background:#b3261e;color:#fff;border-color:#b3261e}button:disabled{opacity:.45}#m{font-weight:700;min-height:3em}pre{font-size:12px;white-space:pre-wrap;word-break:break-all;color:#7a6d63}li{margin:4px 0}</style></head><body>
+<h1>おみくじ機に USB で書き込む</h1>
+<ol><li>機械から充電器を抜く。</li><li>スマホと機械を C to C のケーブルでつなぐ。5 秒待つ。</li><li>「書き込む」を押して、出てきた機械を選ぶ。</li></ol>
+<button class="go" id="go">書き込む</button><p id="m"></p><button id="undo">元に戻す（前のプログラム）</button><pre id="l"></pre>
+<script>
+// writes three files of the fortune writer over USB (CDC, MicroPython raw REPL). Each file goes to NAME.new first and is checked (sha256, compiles); only when all are good do they take the place of the old ones, which stay as NAME.bak
+const $=q=>document.querySelector(q),say=t=>$('#m').textContent=t,log=t=>$('#l').textContent+=t+'\n',wait=t=>new Promise(r=>setTimeout(r,t));
+let dev,ep,buf='',on=0;const dec=new TextDecoder(),enc=new TextEncoder();
+async function open(){dev=await navigator.usb.requestDevice({filters:[{vendorId:0x303a}]});log(`${dev.productName||''} ${dev.vendorId.toString(16)}:${dev.productId.toString(16)}`);await dev.open();if(!dev.configuration)await dev.selectConfiguration(1);
+ let c=null,d=null;for(const i of dev.configuration.interfaces){const a=i.alternates[0];if(a.interfaceClass==2&&!c)c=i;if(a.interfaceClass==10&&!d&&a.endpoints.length>1)d=i}if(!d)throw Error('書き込み口が見つからない');
+ if(c)await dev.claimInterface(c.interfaceNumber);await dev.claimInterface(d.interfaceNumber);const e=d.alternates[0].endpoints;ep={i:e.find(x=>x.direction=='in').endpointNumber,o:e.find(x=>x.direction=='out').endpointNumber};
+ const ctl={requestType:'class',recipient:'interface',index:(c||d).interfaceNumber};await dev.controlTransferOut({...ctl,request:0x20,value:0},new Uint8Array([0,0xc2,1,0,0,0,8]));await dev.controlTransferOut({...ctl,request:0x22,value:1});
+ on=1;(async()=>{while(on){try{const r=await dev.transferIn(ep.i,512);if(r.data)buf+=dec.decode(r.data,{stream:true});if(r.status=='stall')await dev.clearHalt('in',ep.i)}catch(x){on=0}}})()}
+async function put(s){const b=enc.encode(s);for(let k=0;k<b.length;k+=48){await dev.transferOut(ep.o,b.slice(k,k+48));await wait(4)}}
+async function until(q,ms=5000){const t=Date.now();while(!buf.includes(q)){if(Date.now()-t>ms)throw Error('返事が無い（'+JSON.stringify(buf.slice(-60))+'）');await wait(4)}const i=buf.indexOf(q)+q.length,a=buf.slice(0,i);buf=buf.slice(i);return a}
+async function raw(){for(let k=0;k<3;k++){buf='';await put('\r\x03\x03');await wait(500);buf='';await put('\r\x01');try{await until('raw REPL; CTRL-B to exit\r\n>',2500);return}catch(e){if(k==2)throw e}}}
+async function run(c,ms=8000){await put(c+'\x04');await until('OK',ms);const o=(await until('\x04',ms)).slice(0,-1),e=(await until('\x04>',ms)).slice(0,-2);if(e.trim())throw Error(e.trim().split('\n').pop());return o.trim()}
+const shut=async()=>{on=0;try{await dev.close()}catch{}};
+async function go(job){$('#go').disabled=$('#undo').disabled=true;$('#l').textContent='';try{if(!navigator.usb)throw Error('このブラウザは USB を使えない。Android の Chrome で開いて');say('つないでいる…');await open();say('機械の返事を待っている…');await raw();
+  await run("import os,hashlib,binascii,gc\ntry:\n import hw,machine\n hw.W[0] and machine.WDT(timeout=25000)\nexcept Exception: pass\ndef H(n):\n h=hashlib.sha256()\n with open(n,'rb') as f:\n  while 1:\n   b=f.read(512)\n   if not b: break\n   h.update(b)\n return binascii.hexlify(h.digest()).decode()");
+  await job()}catch(e){say(e.name=='NotFoundError'?'機械が選ばれなかった。ケーブルを挿し直して、もう一度。':'止まった：'+e.message+'。機械のプログラムは変えていないか、「元に戻す」で戻せる。');log(String(e))}await shut();$('#go').disabled=$('#undo').disabled=false}
+const have=async n=>(await run(`print('${n}' in os.listdir())`))=='True';
+$('#go').onclick=()=>go(async()=>{const F=await(await fetch('fw.json',{cache:'no-store'})).json(),todo=[];if(!await have('omikuji.py'))throw Error('おみくじ機ではなさそう');
+ for(const[n,h,b]of F){const o=await run(`print(H('${n}'))`);log(n+' '+(o==h?'もう新しい':'→ 入れ替える'));if(o!=h)todo.push([n,h,b])}if(!todo.length){say('もう新しいプログラムが入っている。充電器に戻していい。');await run0();return}
+ let k=0;const N=todo.reduce((a,x)=>a+x[2].length,0);for(const[n,h,b]of todo){await run(`f=open('${n}.new','wb')`);for(let i=0;i<b.length;i+=240){await run(`f.write(binascii.a2b_base64('${b.slice(i,i+240)}'))`);k+=240;say('書き込んでいる '+Math.min(99,Math.round(100*k/N))+' %　抜かないで')}await run('f.close()');
+  if(await run(`print(H('${n}.new'))`)!=h)throw Error(n+' が途中で化けた');await run(`gc.collect()\ncompile(open('${n}.new').read(),'${n}','exec')\ngc.collect()`,20000);log(n+' OK')}
+ say('入れ替えている。抜かないで');await run(`for n in ${JSON.stringify(todo.map(x=>x[0]))}:\n try: os.remove(n+'.bak')\n except OSError: pass\n os.rename(n,n+'.bak'); os.rename(n+'.new',n)\nos.sync() if hasattr(os,'sync') else None`);for(const[n,h]of todo)if(await run(`print(H('${n}'))`)!=h)throw Error(n+' の入れ替え');
+ await run0();say('終わった。ケーブルを抜いて、充電器に戻して。いつもの頁を開き直して「つなぐ」。')});
+$('#undo').onclick=()=>go(async()=>{const n=JSON.parse((await run("print(str([x[:-4] for x in os.listdir() if x.endswith('.py.bak')]).replace(\"'\",'\"'))"))||'[]');if(!n.length){say('戻す物が無い。前のプログラムのまま。');await run0();return}
+ await run(`for n in ${JSON.stringify(n)}:\n try: os.remove(n)\n except OSError: pass\n os.rename(n+'.bak',n)`);log(n.join(' '));await run0();say('前のプログラムに戻した。ケーブルを抜いて、充電器に戻して。')});
+const run0=async()=>{await put('import machine\nmachine.reset()\x04');await wait(400)};
+if(!navigator.usb)say('このブラウザは USB を使えない。Android の Chrome で開いて。');
+</script></body></html>
