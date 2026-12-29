@@ -61,6 +61,7 @@ footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-
 <section id="write" hidden>
  <p><b id="jn"></b></p><div class="bar"><i id="jb"></i></div>
  <button class="go" data-c="stop">止める</button>
+ <div class="rev" id="vw"></div><small id="vn">押すと、いま書いている線の終わりで切り替わる。</small>
  <small>いま書いている線の終わりでペンが上がって、腕がよける。すぐ止めたい時は基板の BOOT。</small>
 </section>
 <section id="map" hidden><canvas id="cv"></canvas><div><p id="mp"></p><small id="mn"></small></div></section>
@@ -101,7 +102,7 @@ function show(){mapped();for(const s of['off','home','held','ready','write'])$('
  $('#why').hidden=!D.why;$('#why').textContent=D.why;
  document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',D.dir[b.dataset.d]<0));
  $('#at').textContent=D.at==null?'0 時に「謹賀新年」':'予約を取り消す';$('#atn').textContent=D.at==null?'押すと、次の 0 時ちょうどに 1 枚だけ書く。新しい紙を置いておく。':'予約中：あと '+hm(D.at/1000)+'。それまで、おみくじは引いていい。';
- $('#mute').textContent=D.mute?'歌わせる':'歌を止める';if(!drag){$('#sp').value=D.speed;$('#spo').textContent=D.speed+' mm/秒'}
+ if(D.voice){$('#vw').hidden=$('#vn').hidden=D.mute;$('#vw').replaceChildren(...[2,1,0].map(k=>{const b=document.createElement('button'),q=D.voice[k];b.textContent=['皿','腕','棒'][k]+'の声：'+(q?'鳴る':'休み');b.className=q?'on':'';b.onclick=()=>{b.textContent='…';send('set','voice.'+k+','+(q?0:1))};return b}))}$('#mute').textContent=D.mute?'歌わせる':'歌を止める';if(!drag){$('#sp').value=D.speed;$('#spo').textContent=D.speed+' mm/秒'}
  $('#jn').textContent=D.job=='hear'?'曲を鳴らしている':(D.job=='test.pen'?'試し書き':D.job=='new.pen'?'謹賀新年':D.job=='live.pen'?'あなたの言葉で書いている':'おみくじを書いている')+'　'+D.n+' / '+D.total+' 画';$('#jb').style.width=(D.total?100*D.n/D.total:0)+'%';
  $('#ft').textContent='モーター電源 '+D.vs+' V　ドライバ '+D.drv.map(x=>x?'●':'○').join('')+'　パルスの遅れ '+D.late+' µs　位置の直し '+D.zero.join(', ')+(D.cnt.length?'　数え '+D.cnt.map(q=>q.join('→')).join(' / '):'');
  if(Date.now()>hold)$('#hs').textContent=D.home[0]?D.home[0]+'：'+D.home[2]+(D.home[1]?'　http://'+D.home[1]+'/':''):'まだつないでいない';$('#sf').hidden=!D.home[0]}
