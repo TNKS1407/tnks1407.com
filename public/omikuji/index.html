@@ -17,6 +17,7 @@ label{display:grid;grid-template-columns:auto 1fr 5.5em;gap:10px;align-items:cen
 details{border:1px solid var(--line);border-radius:14px;padding:10px 14px}details>*+*{margin-top:10px}summary{font-weight:700;min-height:32px}select,input[type=password]{font:inherit;width:100%;min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:6px 10px}details button{width:100%}
 label.w{display:grid;grid-template-columns:1fr;gap:4px}label.w span{font-weight:700}#w{font:inherit;font-size:20px;width:100%;min-height:56px;border-radius:12px;border:2px solid var(--ink);background:var(--card);color:var(--ink);padding:6px 14px}#wd{display:grid;gap:10px}button:disabled{opacity:.55}
 footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:8px;font-variant-numeric:tabular-nums}
+#map canvas{width:100%;display:block;border:1px solid var(--line);border-radius:14px;background:var(--card)}#map.old canvas{opacity:.4}#mp{font-variant-numeric:tabular-nums}
 </style></head><body>
 <header><h1>おみくじ機</h1><span id="net">つなぎ中</span><button id="cg">設定</button></header>
 <div id="why" hidden></div>
@@ -25,9 +26,9 @@ footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-
  <button class="go" id="btn">つなぐ</button>
 </section>
 <section id="off" hidden>
- <p><b>ひとりで原点合わせ</b><br>旗の付いたクリップを、紙の<b>左上</b>の角の印に差す。持ち上げ棒の止めねじを下へ。腕は皿の外へ出しておく。紙は付いたままでいい。</p>
+ <p><b>ひとりで原点合わせ</b><br>①持ち上げ棒の根元の穴（止めねじ）を<b>真下</b>へ。上を向いていると、ペンが上がらずに下がる。<br>②旗の付いたクリップを、紙の<b>左上</b>の角の印に差す。<br>③腕は皿の外へ出しておく。紙は付いたままでいい。</p>
  <button class="go" data-c="home">原点をさがす（20 秒）</button>
- <small>腕がモーターの台に、皿の旗がペンの箱に当たって、コツコツ鳴る。こわれた音ではない。</small>
+ <small>腕が持ち上げ棒の根元に、皿の旗がペンの箱に当たって、コツコツ鳴る。こわれた音ではない。</small>
  <p><b>手で合わせる時</b>（旗が無い時、初めての時）<br>紙を外して、ペン先を皿の真ん中のくぼみへ（紙があるとくぼみが見えない）。持ち上げ棒は止めねじを下へ。だいたいでいい（3.6°、ペン先で 8 mm 以内）。</p>
  <button data-c="hand">電流を入れる</button>
  <small>モーターが自分の決まった角度へ吸い寄せられて止まる。指を離しておく。</small>
@@ -54,6 +55,7 @@ footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-
  <div class="two"><button data-c="test">試し書き</button><button id="at"></button></div>
  <small id="atn"></small>
  <label><span>書く速さ</span><input id="sp" type="range" min="5" max="40" step="1"><output id="spo"></output></label>
+ <button data-c="centre">真ん中を指す（原点の確かめ、4 秒）</button>
  <div class="two"><button id="mute"></button><button data-c="cut">電流を切る</button></div>
 </section>
 <section id="write" hidden>
@@ -61,6 +63,7 @@ footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-
  <button class="go" data-c="stop">止める</button>
  <small>いま書いている線の終わりでペンが上がって、腕がよける。すぐ止めたい時は基板の BOOT。</small>
 </section>
+<section id="map" hidden><canvas id="cv"></canvas><div><p id="mp"></p><small id="mn"></small></div></section>
 <section id="cf" hidden>
  <p id="cm">読み込み中…</p>
  <h2>音</h2><div id="c0" class="g"></div>
@@ -79,12 +82,12 @@ const BT=location.protocol=='https:',SVC='c0d9e672-f779-4f3e-b47b-db9fae54155a';
 const ask=q=>line=line.catch(()=>{}).then(()=>new Promise((yes,no)=>{if(!rx)return no();
  const id='abcdefghijklmnopqrstuvwxyz'[seq++%26],t=setTimeout(()=>{want=null;no()},9000);want={id:id.charCodeAt(0),b:[],yes:o=>{clearTimeout(t);want=null;yes(o)}};
  rx.writeValueWithResponse(new TextEncoder().encode(id+q)).catch(e=>{clearTimeout(t);want=null;no(e)})}));
-const heard=e=>{const v=new Uint8Array(e.target.value.buffer);if(!want||v[0]!=want.id)return;want.b.push(...v.slice(2));if(v[1]==46){try{want.yes(JSON.parse(new TextDecoder().decode(new Uint8Array(want.b))))}catch{want=null}}};
+const heard=e=>{const v=new Uint8Array(e.target.value.buffer);if(v[0]==42)return trail(v[2]|v[3]<<8,v,4);if(!want||v[0]!=want.id)return;want.b.push(...v.slice(2));if(v[1]==46){try{want.yes(JSON.parse(new TextDecoder().decode(new Uint8Array(want.b))))}catch{want=null}}};
 const link=async()=>{const s=await(await dev.gatt.connect()).getPrimaryService(SVC),tx=await s.getCharacteristic(SVC.replace('672-','675-'));tx.addEventListener('characteristicvaluechanged',heard);await tx.startNotifications();rx=await s.getCharacteristic(SVC.replace('672-','674-'));$('#bt').hidden=true;poll()};
 if(BT){$('#bt').hidden=false;$('#wf').hidden=true;$('#net').textContent='Bluetooth';if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
  if(!navigator.bluetooth){$('#btm').textContent='このブラウザは Bluetooth につなげない。Android の Chrome で開いて。';$('#btn').hidden=true}
  $('#btn').onclick=async()=>{const b=$('#btn');b.disabled=true;b.textContent='つなぎ中…';try{if(!dev){dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
-   dev.addEventListener('gattserverdisconnected',()=>{rx=null;$('#bt').hidden=false;$('#net').textContent='切れた';$('#net').className='bad';setTimeout(()=>rx||link().catch(()=>{}),1500)})}await link()}catch(e){if(e.name!='NotFoundError')$('#btm').textContent='つながらなかった（'+e.message+'）。機械の電源を見て、もう一度。';dev=null}b.disabled=false;b.textContent='つなぐ'}}
+   dev.addEventListener('gattserverdisconnected',()=>{rx=null;next=null;$('#bt').hidden=false;$('#net').textContent='切れた';$('#net').className='bad';setTimeout(()=>rx||link().catch(()=>{}),1500)})}await link()}catch(e){if(e.name!='NotFoundError')$('#btm').textContent='つながらなかった（'+e.message+'）。機械の電源を見て、もう一度。';dev=null}b.disabled=false;b.textContent='つなぐ'}}
 const send=async(k,v=0)=>{try{await(BT?ask('c '+k+' '+v):get('/c?k='+k+'&v='+v))}catch{}setTimeout(poll,150)};
 document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>send(b.dataset.c));
 document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>send('jog',b.dataset.j));
@@ -93,8 +96,8 @@ const mid=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d
 $('#at').onclick=()=>send('at',D&&D.at!=null?0:mid());$('#mute').onclick=()=>send('mute',D&&D.mute?0:1);
 $('#sp').oninput=()=>{drag=1;$('#spo').textContent=$('#sp').value+' mm/秒'};$('#sp').onchange=()=>{drag=0;send('speed',$('#sp').value)};
 const hm=s=>s>=3600?Math.floor(s/3600)+' 時間 '+Math.floor(s%3600/60)+' 分':s>=60?Math.floor(s/60)+' 分 '+Math.floor(s%60)+' 秒':Math.floor(s)+' 秒';
-function show(){for(const s of['off','home','held','ready','write'])$('#'+s).hidden=D.stage!=s||cfg&&s!='write';if(cfg&&G&&G.off!=(D.stage=='off'))load();$('#ch').disabled=D.stage!='ready';
- $('#wd').hidden=!D.pc&&!D.think;$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think;$('#wg').textContent=D.think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc);$('#sl').textContent=D.pc?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent='10 秒くらい。曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
+function show(){mapped();for(const s of['off','home','held','ready','write'])$('#'+s).hidden=D.stage!=s||cfg&&s!='write';if(cfg&&G&&G.off!=(D.stage=='off'))load();$('#ch').disabled=D.stage!='ready';
+ $('#wd').hidden=!D.pc&&!D.think;$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think;$('#wg').textContent=D.think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc);$('#sl').textContent=D.pc?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent=D.pc==1?'作者（母艦の AI）が起きる所。20 秒ほど待って。':'数秒で、曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
  $('#why').hidden=!D.why;$('#why').textContent=D.why;
  document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',D.dir[b.dataset.d]<0));
  $('#at').textContent=D.at==null?'0 時に「謹賀新年」':'予約を取り消す';$('#atn').textContent=D.at==null?'押すと、次の 0 時ちょうどに 1 枚だけ書く。新しい紙を置いておく。':'予約中：あと '+hm(D.at/1000)+'。それまで、おみくじは引いていい。';
@@ -124,6 +127,21 @@ function draw(){$('#cm').hidden=true;ROW.forEach((R,g)=>$('#c'+g).replaceChildre
  d.append(c);if(t){const x=document.createElement('small');x.textContent=t;d.append(x)}return d})))}
 $('#cg').onclick=()=>{cfg=!cfg;$('#cf').hidden=!cfg;$('#cg').textContent=cfg?'戻る':'設定';if(cfg)load();if(D)show()};
 $('#ch').onclick=()=>send('hear');$('#cd').onclick=()=>set('std 0');$('#cs').onclick=()=>set('std 1');
-let busy=0;async function poll(){if(busy||BT&&(!rx||D&&D.stage=='write'&&Date.now()-ok<1500))return;busy=1;try{D=await(BT?ask('s'):get('/s'));ok=Date.now();show()}catch{}busy=0;const g=Date.now()-ok<3000;$('#net').textContent=g?'つながっている':D&&D.stage=='write'?'書いている（返事待ち）':'つながっていない';$('#net').className=g?'':'bad'}
+// where the axes believe to be: the board sends the places they pass, as pulses. Seen from above, in mm: plate centre at 0,0, the arm's motor at 130,0
+let P={a:0,b:0,up:1},Qe=[],pen=null,next=null,ink=new Path2D(),dots=0,was='',pull=0;
+const trail=(n,v,o)=>{if(next!=null&&(n&65535)!=(next&65535))pen=null;const m=(v.length-o)>>2;for(let i=0;i<m;i++,o+=4){const w=v[o+2]|v[o+3]<<8;Qe.push({a:v[o]|v[o+1]<<8,b:(w&16383)-4096,up:w>>15,ink:w>>14&1})}next=n+m;if(!pull)pull=requestAnimationFrame(frame)};
+const pens=(p,k)=>{const f=2*Math.PI*p.b/k[1],t=2*Math.PI*p.a/k[0],r=260*Math.sin(f/2),w=Math.PI/2-f/2;return{f,t,x:r*Math.cos(w),y:r*Math.sin(w),u:r*Math.cos(w-t),v:r*Math.sin(w-t)}};
+function frame(){pull=0;if(!D||!D.k)return;const n=Math.ceil(Qe.length/(BT?7:40));for(const p of Qe.splice(0,n)){const q=pens(p,D.k);if(p.ink&&!p.up){if(pen)ink.lineTo(q.u,q.v);else ink.moveTo(q.u,q.v);pen=q;dots++}else pen=null;P=p}paint();if(Qe.length)pull=requestAnimationFrame(frame)}
+function mapped(){const go=D.stage=='write'&&D.job!='hear';if(go&&was!='write'){ink=new Path2D();dots=0;pen=null}was=go?'write':D.stage;$('#map').hidden=!!cfg||!D.k||next==null;$('#map').className=D.stage=='off'||D.stage=='home'?'old':'';paint()}
+function paint(){const c=$('#cv'),W=c.clientWidth;if(!W||!D||!D.k)return;const d=devicePixelRatio||1,X0=-76,X1=150,Y0=-72,Y1=100,s=W/(X1-X0),H=Math.round((Y1-Y0)*s);if(c.width!=Math.round(W*d)||c.height!=Math.round(H*d)){c.width=Math.round(W*d);c.height=Math.round(H*d);c.style.height=H+'px'}
+ const g=c.getContext('2d'),q=pens(P,D.k);g.setTransform(d*s,0,0,-d*s,-X0*s*d,Y1*s*d);g.clearRect(X0,Y0,X1-X0,Y1-Y0);g.lineCap=g.lineJoin='round';
+ g.save();g.rotate(q.t);g.fillStyle='#f9c6e2';g.beginPath();g.arc(0,0,65,0,7);g.fill();g.fillStyle='#fffdf8';g.strokeStyle='#dccfbf';g.lineWidth=.5;g.beginPath();g.rect(-45,-45,90,90);g.fill();g.stroke();
+ g.fillStyle='#b3261e';g.save();g.rotate(Math.PI*.75);g.fillRect(61.5,-3,8.3,6);g.restore();g.strokeStyle='#2b2420';g.lineWidth=.7;g.stroke(ink);g.restore();
+ g.strokeStyle='#7a6d63';g.lineWidth=9;g.globalAlpha=.32;g.beginPath();g.moveTo(130,0);g.lineTo(q.x,q.y);g.stroke();g.globalAlpha=1;g.fillStyle='#2b2420';g.beginPath();g.arc(130,0,6,0,7);g.fill();
+ g.beginPath();g.arc(q.x,q.y,3.4,0,7);g.lineWidth=1.2;g.strokeStyle='#b3261e';g.fillStyle=P.up?'#fff':'#b3261e';g.fill();g.stroke();
+ const t=((q.t*180/Math.PI+180)%360+360)%360-180,on=Math.hypot(q.x,q.y)<65;$('#mp').textContent='皿 '+t.toFixed(1)+'°　腕 '+(q.f*180/Math.PI).toFixed(1)+'°　ペン '+(P.up?'上':'下')+(on?'　紙 '+q.u.toFixed(1)+', '+q.v.toFixed(1)+' mm':'　皿の外');
+ $('#mn').textContent=D.stage=='off'?'電流が切れているので、いまの場所は機械にも分からない。絵は、最後に居たつもりの所。':D.stage=='home'?'原点を探している間は、止めに当たるまで数字は当てにならない。':'上から見た絵。機械が数えたパルスから出した場所で、目で見た場所ではない。本物とずれていたら、どこかで滑っている。'}
+async function trace(){if(BT)return;const r=await fetch('/t?'+(next??0)),v=new Uint8Array(await r.arrayBuffer());if(v.length>=4){const n=v[0]|v[1]<<8|v[2]<<16|v[3]<<24;if(v.length>4||next==null)trail(n,v,4)}}
+let busy=0;async function poll(){if(busy||BT&&(!rx||D&&D.stage=='write'&&Date.now()-ok<1500))return;busy=1;try{D=await(BT?ask('s'):get('/s'));ok=Date.now();show();await trace()}catch{}busy=0;const g=Date.now()-ok<3000;$('#net').textContent=g?'つながっている':D&&D.stage=='write'?'書いている（返事待ち）':'つながっていない';$('#net').className=g?'':'bad'}
 setInterval(poll,500);poll();
 </script></body></html>
