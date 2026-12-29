@@ -1,0 +1,104 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>おみくじ機</title><style>
+:root{--bg:#fbf6ee;--ink:#2b2420;--dim:#7a6d63;--red:#b3261e;--pink:#f930a3;--line:#dccfbf;--card:#fff}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;max-width:520px;margin:auto;padding:14px 16px 28px;display:grid;gap:14px}
+header{display:flex;align-items:baseline;gap:10px;border-bottom:2px solid var(--red);padding-bottom:6px}
+h1{font-size:23px;letter-spacing:.08em;color:var(--red)}#net{margin-left:auto;font-size:13px;color:var(--dim)}#net.bad{color:var(--red);font-weight:700}
+#why{background:var(--red);color:#fff;border-radius:10px;padding:10px 14px;font-weight:600}
+section{display:grid;gap:12px}[hidden]{display:none!important}
+p{font-size:15px}small{color:var(--dim);font-size:13px;line-height:1.5}
+button{font:inherit;font-weight:700;border-radius:14px;min-height:52px;border:2px solid var(--ink);background:var(--card);color:var(--ink);padding:6px 12px;touch-action:manipulation}
+button:active{background:var(--line)}button.go{background:var(--red);border-color:var(--red);color:#fff;font-size:21px;min-height:84px}button.go:active{background:#8c1b15}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.jog{display:grid;grid-template-columns:3.2em repeat(4,1fr);gap:8px;align-items:center}.jog b{font-size:15px}.jog button{padding:0}
+.rev{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rev button{font-size:14px;min-height:46px;line-height:1.3}.rev button.on{background:var(--ink);color:#fff}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
+label{display:grid;grid-template-columns:auto 1fr 5.5em;gap:10px;align-items:center;min-height:44px}label output{text-align:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;height:36px;accent-color:var(--red)}
+details{border:1px solid var(--line);border-radius:14px;padding:10px 14px}details>*+*{margin-top:10px}summary{font-weight:700;min-height:32px}select,input[type=password]{font:inherit;width:100%;min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:6px 10px}details button{width:100%}
+label.w{display:grid;grid-template-columns:1fr;gap:4px}label.w span{font-weight:700}#w{font:inherit;font-size:20px;width:100%;min-height:56px;border-radius:12px;border:2px solid var(--ink);background:var(--card);color:var(--ink);padding:6px 14px}#wd{display:grid;gap:10px}button:disabled{opacity:.55}
+footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:8px;font-variant-numeric:tabular-nums}
+</style></head><body>
+<header><h1>おみくじ機</h1><span id="net">つなぎ中</span></header>
+<div id="why" hidden></div>
+<section id="bt" hidden>
+ <p id="btm"><b>Bluetooth でつなぐ</b><br>機械の電源を入れて、下のボタンを押す。出てきた一覧から「おみくじ機」を選ぶ。スマホの Wi-Fi は、そのままでいい。</p>
+ <button class="go" id="btn">つなぐ</button>
+</section>
+<section id="off" hidden>
+ <p><b>ひとりで原点合わせ</b><br>旗の付いたクリップを、紙の<b>左上</b>の角の印に差す。持ち上げ棒の止めねじを下へ。腕は皿の外へ出しておく。紙は付いたままでいい。</p>
+ <button class="go" data-c="home">原点をさがす（20 秒）</button>
+ <small>腕がモーターの台に、皿の旗がペンの箱に当たって、コツコツ鳴る。こわれた音ではない。</small>
+ <p><b>手で合わせる時</b>（旗が無い時、初めての時）<br>紙を外して、ペン先を皿の真ん中のくぼみへ（紙があるとくぼみが見えない）。持ち上げ棒は止めねじを下へ。だいたいでいい（3.6°、ペン先で 8 mm 以内）。</p>
+ <button data-c="hand">電流を入れる</button>
+ <small>モーターが自分の決まった角度へ吸い寄せられて止まる。指を離しておく。</small>
+ <details id="wf"><summary>家の Wi-Fi につなぐ</summary><p id="hs"></p>
+  <button id="sc">Wi-Fi を探す（2.4 GHz）</button><select id="ss" hidden></select><input id="sk" type="password" autocomplete="off" placeholder="鍵" hidden><button id="sj" hidden>つなぐ</button><button id="sf" hidden>やめる（鍵を消す）</button>
+  <small>つなぐと、ランキンが PC からプログラムを直せる。鍵はこの基板の中だけに残る。つなぐ時、このスマホの接続が一度切れる事がある。</small></details>
+</section>
+<section id="home" hidden><p><b>原点をさがしている</b><br>コツコツ鳴って、20 秒ほどで終わる。手を出さない。</p></section>
+<section id="held" hidden>
+ <p><b>2. ペン先をくぼみへ</b><br>ペン先が<b>くぼみの真ん中</b>に来るまで、腕のボタンで動かす。小さい矢印 1 回で約 0.1 mm、大きい矢印で約 1 mm。ここがずれると字がつぶれる。次からは覚えている。紙はこの後。</p>
+ <div class="jog"><b>腕</b><button data-j="1,-8">◀◀</button><button data-j="1,-1">◀</button><button data-j="1,1">▶</button><button data-j="1,8">▶▶</button></div>
+ <div class="jog"><b>皿</b><button data-j="0,-8">◀◀</button><button data-j="0,-1">◀</button><button data-j="0,1">▶</button><button data-j="0,8">▶▶</button></div>
+ <div class="jog"><b>棒</b><button data-j="2,-4">◀◀</button><button data-j="2,-1">◀</button><button data-j="2,1">▶</button><button data-j="2,4">▶▶</button></div>
+ <p><b>3. 回る向きを見る</b>（初めての時だけ）<br>①棒が腕を持ち上げる ②腕が寝かせたモーターから<b>離れる</b>向きに 10° ③皿が上から見て<b>反時計回り</b>に 30°。違った物は下で逆にする。</p>
+ <button data-c="double">動かして見る</button>
+ <div class="rev"><button data-d="2">棒を逆に</button><button data-d="1">腕を逆に</button><button data-d="0">皿を逆に</button></div>
+ <button class="go" data-c="short">腕をよける（紙を置く）</button>
+ <button data-c="cut">電流を切って、手で合わせ直す</button>
+</section>
+<section id="ready" hidden>
+ <div id="wd"><label class="w"><span>ひと言どうぞ</span><input id="w" type="text" maxlength="30" autocomplete="off" enterkeyhint="go" placeholder="例：最近ねむい"></label>
+ <button class="go" id="wg">この言葉で引く</button><small id="wm"></small></div>
+ <button class="go" id="sl" data-c="slip">おみくじを引く</button>
+ <div class="two"><button data-c="test">試し書き</button><button id="at"></button></div>
+ <small id="atn"></small>
+ <label><span>書く速さ</span><input id="sp" type="range" min="5" max="40" step="1"><output id="spo"></output></label>
+ <div class="two"><button id="mute"></button><button data-c="cut">電流を切る</button></div>
+</section>
+<section id="write" hidden>
+ <p><b id="jn"></b></p><div class="bar"><i id="jb"></i></div>
+ <button class="go" data-c="stop">止める</button>
+ <small>いま書いている線の終わりでペンが上がって、腕がよける。すぐ止めたい時は基板の BOOT。</small>
+</section>
+<footer id="ft"></footer>
+<script>
+const $=q=>document.querySelector(q);let D=null,ok=0,drag=0;
+const get=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);try{return await(await fetch(u,{signal:c.signal})).json()}finally{clearTimeout(t)}};
+// opened from https: everything goes over Bluetooth (ble.py), else over the board's Wi-Fi (web.py)
+const BT=location.protocol=='https:',SVC='c0d9e672-f779-4f3e-b47b-db9fae54155a';let dev=null,rx=null,seq=0,want=null,line=Promise.resolve();
+const ask=q=>line=line.catch(()=>{}).then(()=>new Promise((yes,no)=>{if(!rx)return no();
+ const id='abcdefghijklmnopqrstuvwxyz'[seq++%26],t=setTimeout(()=>{want=null;no()},9000);want={id:id.charCodeAt(0),b:[],yes:o=>{clearTimeout(t);want=null;yes(o)}};
+ rx.writeValueWithResponse(new TextEncoder().encode(id+q)).catch(e=>{clearTimeout(t);want=null;no(e)})}));
+const heard=e=>{const v=new Uint8Array(e.target.value.buffer);if(!want||v[0]!=want.id)return;want.b.push(...v.slice(2));if(v[1]==46){try{want.yes(JSON.parse(new TextDecoder().decode(new Uint8Array(want.b))))}catch{want=null}}};
+const link=async()=>{const s=await(await dev.gatt.connect()).getPrimaryService(SVC),tx=await s.getCharacteristic(SVC.replace('672-','675-'));tx.addEventListener('characteristicvaluechanged',heard);await tx.startNotifications();rx=await s.getCharacteristic(SVC.replace('672-','674-'));$('#bt').hidden=true;poll()};
+if(BT){$('#bt').hidden=false;$('#wf').hidden=true;$('#net').textContent='Bluetooth';if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if(!navigator.bluetooth){$('#btm').textContent='このブラウザは Bluetooth につなげない。Android の Chrome で開いて。';$('#btn').hidden=true}
+ $('#btn').onclick=async()=>{const b=$('#btn');b.disabled=true;b.textContent='つなぎ中…';try{if(!dev){dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+   dev.addEventListener('gattserverdisconnected',()=>{rx=null;$('#bt').hidden=false;$('#net').textContent='切れた';$('#net').className='bad';setTimeout(()=>rx||link().catch(()=>{}),1500)})}await link()}catch(e){if(e.name!='NotFoundError')$('#btm').textContent='つながらなかった（'+e.message+'）。機械の電源を見て、もう一度。';dev=null}b.disabled=false;b.textContent='つなぐ'}}
+const send=async(k,v=0)=>{try{await(BT?ask('c '+k+' '+v):get('/c?k='+k+'&v='+v))}catch{}setTimeout(poll,150)};
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>send(b.dataset.c));
+document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>send('jog',b.dataset.j));
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>send('dir',b.dataset.d));
+const mid=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)-d};
+$('#at').onclick=()=>send('at',D&&D.at!=null?0:mid());$('#mute').onclick=()=>send('mute',D&&D.mute?0:1);
+$('#sp').oninput=()=>{drag=1;$('#spo').textContent=$('#sp').value+' mm/秒'};$('#sp').onchange=()=>{drag=0;send('speed',$('#sp').value)};
+const hm=s=>s>=3600?Math.floor(s/3600)+' 時間 '+Math.floor(s%3600/60)+' 分':s>=60?Math.floor(s/60)+' 分 '+Math.floor(s%60)+' 秒':Math.floor(s)+' 秒';
+function show(){for(const s of['off','home','held','ready','write'])$('#'+s).hidden=D.stage!=s;
+ $('#wd').hidden=!D.pc&&!D.think;$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think;$('#wg').textContent=D.think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc);$('#sl').textContent=D.pc?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent='10 秒くらい。曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
+ $('#why').hidden=!D.why;$('#why').textContent=D.why;
+ document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',D.dir[b.dataset.d]<0));
+ $('#at').textContent=D.at==null?'0 時に「謹賀新年」':'予約を取り消す';$('#atn').textContent=D.at==null?'押すと、次の 0 時ちょうどに 1 枚だけ書く。新しい紙を置いておく。':'予約中：あと '+hm(D.at/1000)+'。それまで、おみくじは引いていい。';
+ $('#mute').textContent=D.mute?'歌わせる':'歌を止める';if(!drag){$('#sp').value=D.speed;$('#spo').textContent=D.speed+' mm/秒'}
+ $('#jn').textContent=(D.job=='test.pen'?'試し書き':D.job=='new.pen'?'謹賀新年':D.job=='live.pen'?'あなたの言葉で書いている':'おみくじを書いている')+'　'+D.n+' / '+D.total+' 画';$('#jb').style.width=(D.total?100*D.n/D.total:0)+'%';
+ $('#ft').textContent='モーター電源 '+D.vs+' V　ドライバ '+D.drv.map(x=>x?'●':'○').join('')+'　パルスの遅れ '+D.late+' µs　位置の直し '+D.zero.join(', ')+(D.cnt.length?'　数え '+D.cnt.map(q=>q.join('→')).join(' / '):'');
+ if(Date.now()>hold)$('#hs').textContent=D.home[0]?D.home[0]+'：'+D.home[2]+(D.home[1]?'　http://'+D.home[1]+'/':''):'まだつないでいない';$('#sf').hidden=!D.home[0]}
+let hold=0;const post=(u,o)=>fetch(u,{method:'POST',body:JSON.stringify(o)}).then(r=>r.json());
+$('#sc').onclick=async()=>{$('#sc').textContent='探している…';try{const l=await get('/scan');$('#ss').replaceChildren(...l.map(x=>new Option(x[0]+'（'+x[1]+' dBm）',x[0])));for(const i of['ss','sk','sj'])$('#'+i).hidden=!l.length}catch{}$('#sc').textContent='もう一度探す'};
+$('#sj').onclick=async()=>{let m='';try{m=(await post('/home',{ssid:$('#ss').value,key:$('#sk').value})).no}catch{}if(m){hold=Date.now()+5000;$('#hs').textContent=m}else $('#sk').value='';setTimeout(poll,500)};
+const say=async()=>{const w=$('#w').value.trim();$('#w').blur();let m='つながらなかった。もう一度どうぞ';try{m=(await(BT?ask('w '+w):post('/word',{w}))).no}catch{}$('#wm').textContent=m;if(!m)$('#w').value='';setTimeout(poll,150)};
+$('#wg').onclick=say;$('#w').onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)say()};
+$('#sf').onclick=()=>post('/home',{}).catch(()=>{});
+let busy=0;async function poll(){if(busy||BT&&(!rx||D&&D.stage=='write'&&Date.now()-ok<1500))return;busy=1;try{D=await(BT?ask('s'):get('/s'));ok=Date.now();show()}catch{}busy=0;const g=Date.now()-ok<3000;$('#net').textContent=g?'つながっている':D&&D.stage=='write'?'書いている（返事待ち）':'つながっていない';$('#net').className=g?'':'bad'}
+setInterval(poll,500);poll();
+</script></body></html>
