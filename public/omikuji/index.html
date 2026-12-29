@@ -52,6 +52,7 @@ footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-
  <div id="wd"><label class="w"><span>ひと言どうぞ</span><input id="w" type="text" maxlength="30" autocomplete="off" enterkeyhint="go" placeholder="例：最近ねむい"></label>
  <button class="go" id="wg">この言葉で引く</button><small id="wm"></small></div>
  <button class="go" id="sl" data-c="slip">おみくじを引く</button>
+ <div id="aw" hidden><button id="pg" style="width:100%">もらった札を貼り付けて書く</button><small id="pm">家の外で、ひと言の札を書く時に。om1. で始まる文字をコピーしてから押す。</small><textarea id="pt" rows="3" style="width:100%" placeholder="ここに貼り付ける" hidden></textarea></div>
  <button data-c="test">試し書き</button>
  <div class="two"><button data-c="new">「謹賀新年」をいま書く</button><button id="at"></button></div>
  <small id="atn"></small>
@@ -112,7 +113,7 @@ $('#at').onclick=()=>send('at',D&&D.at!=null?0:mid());$('#mute').onclick=()=>sen
 $('#sp').oninput=()=>{drag=1;$('#spo').textContent=$('#sp').value+' mm/秒'};$('#sp').onchange=()=>{drag=0;send('speed',$('#sp').value)};
 const hm=s=>s>=3600?Math.floor(s/3600)+' 時間 '+Math.floor(s%3600/60)+' 分':s>=60?Math.floor(s/60)+' 分 '+Math.floor(s%60)+' 秒':Math.floor(s)+' 秒';
 function show(){mapped();for(const s of['off','home','held','ready','teach','write'])$('#'+s).hidden=D.stage!=s||cfg&&s!='write';if(cfg&&G&&G.off!=(D.stage=='off'))load();$('#ch').disabled=D.stage!='ready';
- $('#wd').hidden=!D.pc&&!D.think;$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think;$('#wg').textContent=D.think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc);$('#sl').textContent=D.pc?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent=D.pc==1?'作者（母艦の AI）が起きる所。20 秒ほど待って。':'数秒で、曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
+ $('#wd').hidden=!D.pc&&!D.think;$('#aw').hidden=!BT||!!D.pc;$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think;$('#wg').textContent=D.think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc);$('#sl').textContent=D.pc?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent=D.pc==1?'作者（母艦の AI）が起きる所。20 秒ほど待って。':'数秒で、曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
  $('#why').hidden=!D.why;$('#why').textContent=D.why;
  document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',D.dir[b.dataset.d]<0));
  $('#at').textContent=D.at==null?'0 時ちょうどに書く':'予約を取り消す';$('#atn').textContent=D.at==null?'右を押すと、次の 0 時ちょうどに「謹賀新年」を 1 枚だけ書く。新しい紙を置いておく。':'予約中：あと '+hm(D.at/1000)+'。それまで、おみくじは引いていい。';
@@ -127,6 +128,15 @@ $('#sj').onclick=async()=>{let m='';try{m=(await post('/home',{ssid:$('#ss').val
 const say=async()=>{const w=$('#w').value.trim();$('#w').blur();let m='つながらなかった。もう一度どうぞ';try{m=(await(BT?ask('w '+w):post('/word',{w}))).no}catch{}$('#wm').textContent=m;if(!m)$('#w').value='';setTimeout(poll,150)};
 $('#wg').onclick=say;$('#w').onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)say()};
 $('#sf').onclick=()=>post('/home',{}).catch(()=>{});
+// a slip made at home (text/away.py) and brought here as text: om1.<strokes>.<sum>. It goes to the board in pieces of 190 letters
+const unpack=t=>{const m=t.replace(/\s/g,'').match(/om1\.([\w-]+)\.(\d+)/);if(!m)return null;let b;try{b=Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))}catch{return null}
+ if((b.reduce((a,x)=>a+x,0)&65535)!=m[2])return null;let i=0,x=0,y=0;const L=[],n=()=>{let r=0,k=1,v;do{v=b[i++];r+=(v&127)*k;k*=128}while(v>127);return r},z=()=>{const v=n();return v&1?-(v+1)/2:v/2};
+ while(i<b.length){const p=[];for(let k=n();k>0;k--){x+=z();y+=z();p.push(x*5,y*5)}L.push(p.join(' '))}return L};
+const bring=async t=>{const m=$('#pm'),L=unpack(t);if(!L){m.textContent='札の文字が読めなかった。om1. から最後の数字までを、もう一度コピーして。';return 0}
+ const s=L.join('\n')+'\n';let c=0,r;for(let i=0;i<s.length;i++)c+=s.charCodeAt(i);$('#pg').disabled=true;busy=1;
+ try{r=await ask('L');for(let k=0;k<s.length&&!r.no;k+=190){m.textContent='送っている '+Math.round(100*k/s.length)+' %';r=await ask('l'+s.slice(k,k+190))}if(!r.no)r=await ask('E'+L.length+','+(c&65535));m.textContent=r.no=='unknown'?'機械のプログラムが古くて、受け取れない。':r.no||'受け取った。'}catch{m.textContent='途中で切れた。もう一度どうぞ。'}busy=0;$('#pg').disabled=false;poll();return 1};
+$('#pg').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{}if(!t||!await bring(t)){$('#pt').hidden=false;$('#pt').value='';$('#pt').focus()}};
+$('#pt').oninput=async()=>{if(unpack($('#pt').value)&&await bring($('#pt').value)){$('#pt').value='';$('#pt').hidden=true}};
 // settings: [name, label, unit, min, max, step, note] or [name, label, {value: text}, note]; a list 'name.0' = plate, .1 = arm, .2 = lift
 let cfg=0,G=null;const on={0:'休み',1:'鳴る'},st={200:'200（1.8°）',400:'400（0.9°）'},ms={8:'1/8',16:'1/16',32:'1/32',64:'1/64'};
 const ROW=[[['song','曲',null],['voice.2','持ち上げ棒の声（主旋律）',on,'字に響きにくい。ペンが下りている間は、腕に触れずに震える'],['voice.1','腕の声',on],['voice.0','皿の声（低音）',on,'腕と皿は、書きながら震えて鳴る。休ませると静かに回る'],['duo','腕と皿の和音',{0:'1 音ずつ',1:'2 音ずつ'},'2 音ずつは音が厚くなる代わりに、前に字がくずれた'],['swing','腕と皿の震え幅','',2,16,2,'小さいほど字がきれい、音は小さい。16 で半ステップ（0.9°）'],['key','音の高さ','半音',-12,12,1]],
