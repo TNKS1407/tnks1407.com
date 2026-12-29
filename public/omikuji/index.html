@@ -113,7 +113,7 @@ $('#at').onclick=()=>send('at',D&&D.at!=null?0:mid());$('#mute').onclick=()=>sen
 $('#sp').oninput=()=>{drag=1;$('#spo').textContent=$('#sp').value+' mm/秒'};$('#sp').onchange=()=>{drag=0;send('speed',$('#sp').value)};
 const hm=s=>s>=3600?Math.floor(s/3600)+' 時間 '+Math.floor(s%3600/60)+' 分':s>=60?Math.floor(s/60)+' 分 '+Math.floor(s%60)+' 秒':Math.floor(s)+' 秒';
 function show(){mapped();for(const s of['off','home','held','ready','teach','write'])$('#'+s).hidden=D.stage!=s||cfg&&s!='write';if(cfg&&G&&G.off!=(D.stage=='off'))load();$('#ch').disabled=D.stage!='ready';
- $('#wd').hidden=!D.pc&&!D.think;$('#aw').hidden=!BT||!!D.pc;$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think;$('#wg').textContent=D.think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc);$('#sl').textContent=D.pc?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent=D.pc==1?'作者（母艦の AI）が起きる所。20 秒ほど待って。':'数秒で、曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
+ $('#wd').hidden=!D.pc&&!D.think&&!far;$('#aw').hidden=!BT||!!D.pc;if(BT&&!D.pc)reach();$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think||think;$('#wg').textContent=D.think||think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc&&!far);$('#sl').textContent=D.pc||far?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent=D.pc==1?'作者（母艦の AI）が起きる所。20 秒ほど待って。':'数秒で、曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
  $('#why').hidden=!D.why;$('#why').textContent=D.why;
  document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',D.dir[b.dataset.d]<0));
  $('#at').textContent=D.at==null?'0 時ちょうどに書く':'予約を取り消す';$('#atn').textContent=D.at==null?'右を押すと、次の 0 時ちょうどに「謹賀新年」を 1 枚だけ書く。新しい紙を置いておく。':'予約中：あと '+hm(D.at/1000)+'。それまで、おみくじは引いていい。';
@@ -125,7 +125,12 @@ function show(){mapped();for(const s of['off','home','held','ready','teach','wri
 let hold=0;const post=(u,o)=>fetch(u,{method:'POST',body:JSON.stringify(o)}).then(r=>r.json());
 $('#sc').onclick=async()=>{$('#sc').textContent='探している…';try{const l=await get('/scan');$('#ss').replaceChildren(...l.map(x=>new Option(x[0]+'（'+x[1]+' dBm）',x[0])));for(const i of['ss','sk','sj'])$('#'+i).hidden=!l.length}catch{}$('#sc').textContent='もう一度探す'};
 $('#sj').onclick=async()=>{let m='';try{m=(await post('/home',{ssid:$('#ss').value,key:$('#sk').value})).no}catch{}if(m){hold=Date.now()+5000;$('#hs').textContent=m}else $('#sk').value='';setTimeout(poll,500)};
-const say=async()=>{const w=$('#w').value.trim();$('#w').blur();let m='つながらなかった。もう一度どうぞ';try{m=(await(BT?ask('w '+w):post('/word',{w}))).no}catch{}$('#wm').textContent=m;if(!m)$('#w').value='';setTimeout(poll,150)};
+// away from home: the phone asks the PC at home over the internet (text/fuda.py) and carries the slip to the machine over Bluetooth
+const SRV='https://fuda.tnks1407.com/';let far=null,think=0,tried=0;
+const home=o=>{const a=new AbortController(),t=setTimeout(()=>a.abort(),45000);return fetch(SRV,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o),signal:a.signal}).then(r=>r.json()).finally(()=>clearTimeout(t))};
+async function reach(){if(far||Date.now()-tried<20000)return;tried=Date.now();try{const k=(await ask('k')).k;if(k&&(await home({k})).ok){far=k;show()}}catch{}}
+const afar=async w=>{think=1;show();$('#wm').textContent='家の PC が考えている。';let m;try{const r=await home({k:far,w});m=r.no||'';if(r.c){const b=await bring(r.c);m=b&&$('#pm').textContent=='受け取った。'?'':$('#pm').textContent;if(!m)$('#w').value=''}}catch{m='家の PC に届かなかった。電波を見て、もう一度。'}think=0;$('#wm').textContent=m;show()};
+const say=async()=>{const w=$('#w').value.trim();$('#w').blur();if(far&&!D.pc)return w?afar(w):$('#wm').textContent='ひと言を入れてから';let m='つながらなかった。もう一度どうぞ';try{m=(await(BT?ask('w '+w):post('/word',{w}))).no}catch{}$('#wm').textContent=m;if(!m)$('#w').value='';setTimeout(poll,150)};
 $('#wg').onclick=say;$('#w').onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)say()};
 $('#sf').onclick=()=>post('/home',{}).catch(()=>{});
 // a slip made at home (text/away.py) and brought here as text: om1.<strokes>.<sum>. It goes to the board in pieces of 190 letters
