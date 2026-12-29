@@ -10,7 +10,7 @@ p{font-size:15px}small{color:var(--dim);font-size:13px;line-height:1.5}
 button{font:inherit;font-weight:700;border-radius:14px;min-height:52px;border:2px solid var(--ink);background:var(--card);color:var(--ink);padding:6px 12px;touch-action:manipulation}
 button:active{background:var(--line)}button.go{background:var(--red);border-color:var(--red);color:#fff;font-size:21px;min-height:84px}button.go:active{background:#8c1b15}
 .g{display:grid;gap:10px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.jog{display:grid;grid-template-columns:3.2em repeat(4,1fr);gap:8px;align-items:center}.jog b{font-size:15px}.jog button{padding:0}
+.jog{display:grid;grid-template-columns:3.2em repeat(4,1fr);gap:8px;align-items:center}.jog b{font-size:15px}.j6{grid-template-columns:2.2em repeat(6,1fr);gap:5px}.j6 button{font-size:13px}.jog button{padding:0}
 .rev{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rev button{font-size:14px;min-height:46px;line-height:1.3}.rev button.on{background:var(--ink);color:#fff}
 .bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
 label{display:grid;grid-template-columns:auto 1fr 5.5em;gap:10px;align-items:center;min-height:44px}label output{text-align:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;height:36px;accent-color:var(--red)}
@@ -55,8 +55,21 @@ footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-
  <div class="two"><button data-c="test">試し書き</button><button id="at"></button></div>
  <small id="atn"></small>
  <label><span>書く速さ</span><input id="sp" type="range" min="5" max="40" step="1"><output id="spo"></output></label>
- <button data-c="centre">真ん中を指す（原点の確かめ、4 秒）</button>
+ <button data-c="teach">ティーチング（原点を目で合わせる）</button>
  <div class="two"><button id="mute"></button><button data-c="cut">電流を切る</button></div>
+</section>
+<section id="teach" hidden>
+ <p><b>ティーチング</b><br>上げたペンが、皿の真ん中に居るつもりの場所で待っている。<b>▶ は持ち上げモーターから離れる向き。</b></p>
+ <div class="jog j6"><b>腕</b><button data-j="1,-16">◀2</button><button data-j="1,-4">◀0.5</button><button data-j="1,-1">◀0.1</button><button data-j="1,1">0.1▶</button><button data-j="1,4">0.5▶</button><button data-j="1,16">2▶</button></div>
+ <small>数字はペン先の動き（mm）。動かした分は自動で覚える。</small>
+ <button class="go" data-c="turn">ペンを下ろして、皿を 1 回転</button>
+ <small>腕がずれていると円が描ける。その半径がずれ。円の大きさを見て、上のボタンで直して、もう 1 回転。点になれば合っている。</small>
+ <div class="two"><button data-c="updown" id="ud"></button><button data-c="mid">真ん中へ戻る</button></div>
+ <button data-c="top">紙の上の辺の真ん中へ</button>
+ <div class="jog j6"><b>皿</b><button data-j="0,-53">↻3°</button><button data-j="0,-9">↻0.5°</button><button data-j="0,-2">↻0.1°</button><button data-j="0,2">↺0.1°</button><button data-j="0,9">↺0.5°</button><button data-j="0,53">↺3°</button></div>
+ <small>字が紙に対して傾く時だけ。ペンの真下に紙の上の辺の真ん中が来るまで、皿を回す。</small>
+ <button class="go" data-c="ok">これでよし</button>
+ <button data-c="cut">電流を切る</button>
 </section>
 <section id="write" hidden>
  <p><b id="jn"></b></p><div class="bar"><i id="jb"></i></div>
@@ -97,12 +110,13 @@ const mid=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d
 $('#at').onclick=()=>send('at',D&&D.at!=null?0:mid());$('#mute').onclick=()=>send('mute',D&&D.mute?0:1);
 $('#sp').oninput=()=>{drag=1;$('#spo').textContent=$('#sp').value+' mm/秒'};$('#sp').onchange=()=>{drag=0;send('speed',$('#sp').value)};
 const hm=s=>s>=3600?Math.floor(s/3600)+' 時間 '+Math.floor(s%3600/60)+' 分':s>=60?Math.floor(s/60)+' 分 '+Math.floor(s%60)+' 秒':Math.floor(s)+' 秒';
-function show(){mapped();for(const s of['off','home','held','ready','write'])$('#'+s).hidden=D.stage!=s||cfg&&s!='write';if(cfg&&G&&G.off!=(D.stage=='off'))load();$('#ch').disabled=D.stage!='ready';
+function show(){mapped();for(const s of['off','home','held','ready','teach','write'])$('#'+s).hidden=D.stage!=s||cfg&&s!='write';if(cfg&&G&&G.off!=(D.stage=='off'))load();$('#ch').disabled=D.stage!='ready';
  $('#wd').hidden=!D.pc&&!D.think;$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think;$('#wg').textContent=D.think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc);$('#sl').textContent=D.pc?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent=D.pc==1?'作者（母艦の AI）が起きる所。20 秒ほど待って。':'数秒で、曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
  $('#why').hidden=!D.why;$('#why').textContent=D.why;
  document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',D.dir[b.dataset.d]<0));
  $('#at').textContent=D.at==null?'0 時に「謹賀新年」':'予約を取り消す';$('#atn').textContent=D.at==null?'押すと、次の 0 時ちょうどに 1 枚だけ書く。新しい紙を置いておく。':'予約中：あと '+hm(D.at/1000)+'。それまで、おみくじは引いていい。';
  if(D.voice){$('#vw').hidden=$('#vn').hidden=D.mute;$('#vw').replaceChildren(...[2,1,0].map(k=>{const b=document.createElement('button'),q=D.voice[k];b.textContent=['皿','腕','棒'][k]+'の声：'+(q?'鳴る':'休み');b.className=q?'on':'';b.onclick=()=>{b.textContent='…';send('set','voice.'+k+','+(q?0:1))};return b}))}$('#mute').textContent=D.mute?'歌わせる':'歌を止める';if(!drag){$('#sp').value=D.speed;$('#spo').textContent=D.speed+' mm/秒'}
+ $('#ud').textContent=D.up?'ペンを下ろす':'ペンを上げる';
  $('#jn').textContent=D.job=='hear'?'曲を鳴らしている':(D.job=='test.pen'?'試し書き':D.job=='new.pen'?'謹賀新年':D.job=='live.pen'?'あなたの言葉で書いている':'おみくじを書いている')+'　'+D.n+' / '+D.total+' 画';$('#jb').style.width=(D.total?100*D.n/D.total:0)+'%';
  $('#ft').textContent='モーター電源 '+D.vs+' V　ドライバ '+D.drv.map(x=>x?'●':'○').join('')+'　パルスの遅れ '+D.late+' µs　位置の直し '+D.zero.join(', ')+(D.cnt.length?'　数え '+D.cnt.map(q=>q.join('→')).join(' / '):'');
  if(Date.now()>hold)$('#hs').textContent=D.home[0]?D.home[0]+'：'+D.home[2]+(D.home[1]?'　http://'+D.home[1]+'/':''):'まだつないでいない';$('#sf').hidden=!D.home[0]}
