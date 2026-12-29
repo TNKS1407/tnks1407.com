@@ -3,13 +3,13 @@
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;max-width:520px;margin:auto;padding:14px 16px 28px;display:grid;gap:14px}
 header{display:flex;align-items:baseline;gap:10px;border-bottom:2px solid var(--red);padding-bottom:6px}
-h1{font-size:23px;letter-spacing:.08em;color:var(--red)}#net{margin-left:auto;font-size:13px;color:var(--dim)}#net.bad{color:var(--red);font-weight:700}
+h1{font-size:23px;letter-spacing:.08em;color:var(--red)}#cg{min-height:36px;font-size:14px;padding:2px 12px;border-width:1px}#cf h2{font-size:17px;border-left:5px solid var(--red);padding-left:8px;margin-top:8px}.r{display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:8px}.r b{font-size:15px}.r output{font-variant-numeric:tabular-nums}.r.ch output{color:var(--red);font-weight:700}.r input,.r select,.r .rev{grid-column:1/3}.r small{grid-column:1/3}.r .rev{grid-template-columns:repeat(auto-fit,minmax(64px,1fr))}#net{margin-left:auto;font-size:13px;color:var(--dim)}#net.bad{color:var(--red);font-weight:700}
 #why{background:var(--red);color:#fff;border-radius:10px;padding:10px 14px;font-weight:600}
 section{display:grid;gap:12px}[hidden]{display:none!important}
 p{font-size:15px}small{color:var(--dim);font-size:13px;line-height:1.5}
 button{font:inherit;font-weight:700;border-radius:14px;min-height:52px;border:2px solid var(--ink);background:var(--card);color:var(--ink);padding:6px 12px;touch-action:manipulation}
 button:active{background:var(--line)}button.go{background:var(--red);border-color:var(--red);color:#fff;font-size:21px;min-height:84px}button.go:active{background:#8c1b15}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g{display:grid;gap:10px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .jog{display:grid;grid-template-columns:3.2em repeat(4,1fr);gap:8px;align-items:center}.jog b{font-size:15px}.jog button{padding:0}
 .rev{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rev button{font-size:14px;min-height:46px;line-height:1.3}.rev button.on{background:var(--ink);color:#fff}
 .bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
@@ -18,7 +18,7 @@ details{border:1px solid var(--line);border-radius:14px;padding:10px 14px}detail
 label.w{display:grid;grid-template-columns:1fr;gap:4px}label.w span{font-weight:700}#w{font:inherit;font-size:20px;width:100%;min-height:56px;border-radius:12px;border:2px solid var(--ink);background:var(--card);color:var(--ink);padding:6px 14px}#wd{display:grid;gap:10px}button:disabled{opacity:.55}
 footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:8px;font-variant-numeric:tabular-nums}
 </style></head><body>
-<header><h1>おみくじ機</h1><span id="net">つなぎ中</span></header>
+<header><h1>おみくじ機</h1><span id="net">つなぎ中</span><button id="cg">設定</button></header>
 <div id="why" hidden></div>
 <section id="bt" hidden>
  <p id="btm"><b>Bluetooth でつなぐ</b><br>機械の電源を入れて、下のボタンを押す。出てきた一覧から「おみくじ機」を選ぶ。スマホの Wi-Fi は、そのままでいい。</p>
@@ -61,6 +61,15 @@ footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-
  <button class="go" data-c="stop">止める</button>
  <small>いま書いている線の終わりでペンが上がって、腕がよける。すぐ止めたい時は基板の BOOT。</small>
 </section>
+<section id="cf" hidden>
+ <p id="cm">読み込み中…</p>
+ <h2>音</h2><div id="c0" class="g"></div>
+ <button class="go" id="ch">この設定で聞く</button><small>書かずに鳴らす（長くて 1 分）。原点合わせの後で使える。</small>
+ <h2>描き方</h2><div id="c1" class="g"></div>
+ <h2>モーター</h2><p><small>ここは電流を切っている時だけ変えられる。変えた後は、原点合わせから。</small></p><div id="c2" class="g"></div>
+ <div class="two"><button id="cd">標準に戻す</button><button id="cs">今の値を標準にする</button></div>
+ <small>変えた値は、2 秒たつと機械が覚える。赤い数字は、標準から変えた所。</small>
+</section>
 <footer id="ft"></footer>
 <script>
 const $=q=>document.querySelector(q);let D=null,ok=0,drag=0;
@@ -84,13 +93,13 @@ const mid=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d
 $('#at').onclick=()=>send('at',D&&D.at!=null?0:mid());$('#mute').onclick=()=>send('mute',D&&D.mute?0:1);
 $('#sp').oninput=()=>{drag=1;$('#spo').textContent=$('#sp').value+' mm/秒'};$('#sp').onchange=()=>{drag=0;send('speed',$('#sp').value)};
 const hm=s=>s>=3600?Math.floor(s/3600)+' 時間 '+Math.floor(s%3600/60)+' 分':s>=60?Math.floor(s/60)+' 分 '+Math.floor(s%60)+' 秒':Math.floor(s)+' 秒';
-function show(){for(const s of['off','home','held','ready','write'])$('#'+s).hidden=D.stage!=s;
+function show(){for(const s of['off','home','held','ready','write'])$('#'+s).hidden=D.stage!=s||cfg&&s!='write';if(cfg&&G&&G.off!=(D.stage=='off'))load();$('#ch').disabled=D.stage!='ready';
  $('#wd').hidden=!D.pc&&!D.think;$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think;$('#wg').textContent=D.think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc);$('#sl').textContent=D.pc?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent='10 秒くらい。曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
  $('#why').hidden=!D.why;$('#why').textContent=D.why;
  document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',D.dir[b.dataset.d]<0));
  $('#at').textContent=D.at==null?'0 時に「謹賀新年」':'予約を取り消す';$('#atn').textContent=D.at==null?'押すと、次の 0 時ちょうどに 1 枚だけ書く。新しい紙を置いておく。':'予約中：あと '+hm(D.at/1000)+'。それまで、おみくじは引いていい。';
  $('#mute').textContent=D.mute?'歌わせる':'歌を止める';if(!drag){$('#sp').value=D.speed;$('#spo').textContent=D.speed+' mm/秒'}
- $('#jn').textContent=(D.job=='test.pen'?'試し書き':D.job=='new.pen'?'謹賀新年':D.job=='live.pen'?'あなたの言葉で書いている':'おみくじを書いている')+'　'+D.n+' / '+D.total+' 画';$('#jb').style.width=(D.total?100*D.n/D.total:0)+'%';
+ $('#jn').textContent=D.job=='hear'?'曲を鳴らしている':(D.job=='test.pen'?'試し書き':D.job=='new.pen'?'謹賀新年':D.job=='live.pen'?'あなたの言葉で書いている':'おみくじを書いている')+'　'+D.n+' / '+D.total+' 画';$('#jb').style.width=(D.total?100*D.n/D.total:0)+'%';
  $('#ft').textContent='モーター電源 '+D.vs+' V　ドライバ '+D.drv.map(x=>x?'●':'○').join('')+'　パルスの遅れ '+D.late+' µs　位置の直し '+D.zero.join(', ')+(D.cnt.length?'　数え '+D.cnt.map(q=>q.join('→')).join(' / '):'');
  if(Date.now()>hold)$('#hs').textContent=D.home[0]?D.home[0]+'：'+D.home[2]+(D.home[1]?'　http://'+D.home[1]+'/':''):'まだつないでいない';$('#sf').hidden=!D.home[0]}
 let hold=0;const post=(u,o)=>fetch(u,{method:'POST',body:JSON.stringify(o)}).then(r=>r.json());
@@ -99,6 +108,22 @@ $('#sj').onclick=async()=>{let m='';try{m=(await post('/home',{ssid:$('#ss').val
 const say=async()=>{const w=$('#w').value.trim();$('#w').blur();let m='つながらなかった。もう一度どうぞ';try{m=(await(BT?ask('w '+w):post('/word',{w}))).no}catch{}$('#wm').textContent=m;if(!m)$('#w').value='';setTimeout(poll,150)};
 $('#wg').onclick=say;$('#w').onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)say()};
 $('#sf').onclick=()=>post('/home',{}).catch(()=>{});
+// settings: [name, label, unit, min, max, step, note] or [name, label, {value: text}, note]; a list 'name.0' = plate, .1 = arm, .2 = lift
+let cfg=0,G=null;const on={0:'休み',1:'鳴る'},st={200:'200（1.8°）',400:'400（0.9°）'},ms={8:'1/8',16:'1/16',32:'1/32',64:'1/64'};
+const ROW=[[['song','曲',null],['voice.2','持ち上げ棒の声（主旋律）',on,'字に響きにくい。ペンが下りている間は、腕に触れずに震える'],['voice.1','腕の声',on],['voice.0','皿の声（低音）',on,'腕と皿は、書きながら震えて鳴る。休ませると静かに回る'],['duo','腕と皿の和音',{0:'1 音ずつ',1:'2 音ずつ'},'2 音ずつは音が厚くなる代わりに、前に字がくずれた'],['swing','腕と皿の震え幅','',2,16,2,'小さいほど字がきれい、音は小さい。16 で半ステップ（0.9°）'],['key','音の高さ','半音',-12,12,1]],
+[['draw_mms','書く速さ','mm/秒',2,40,1],['draw_acc','書く時の加速','mm/秒²',50,600,10],['corner_mms','角での速さ','mm/秒',1.5,20,.5],['settle_ms','ペンを下ろした後の待ち','ミリ秒',0,400,10],['move_dps','移る速さ','°/秒',60,300,10],['move_acc','移る時の加速','°/秒²',200,1500,50],['lift_rate','持ち上げの速さ','半歩/秒',300,1200,50,'曲が無い時だけ。曲の間は、旋律の高さで回る']],
+[['ms.1','腕の分割数',ms],['ms.0','皿の分割数',ms,'1 ステップを何分の 1 に刻むか'],['steps.1','腕：1 回転のステップ数',st],['steps.0','皿：1 回転のステップ数',st],['steps.2','持ち上げ棒：1 回転のステップ数',st,'モーターの種類。0.9° の物に替えた時だけ 400'],...[1,0,2].flatMap(k=>{const n=['皿','腕','持ち上げ棒'][k];return[['amps.'+k,n+'の電流（動く時）','A',.1,.8,.05],['hold.'+k,n+'の電流（止まる時）','A',.05,.5,.05]]})]];
+const at=(o,n)=>{const[a,i]=n.split('.');return i==null?o[a]:o[a][i]};
+const req=q=>BT?ask(q=='g'?'g':'c '+q):get(q=='g'?'/g':'/c?k='+q.replace(' ','&v='));
+async function load(){try{G=await req('g');draw()}catch{$('#cm').textContent='設定を読めなかった。つながっているか見て、もう一度「設定」を。';$('#cm').hidden=false}}
+async function set(q){let m='つながらなかった';try{m=(await req(q)).no}catch{}await load();$('#cm').textContent=m;$('#cm').hidden=!m}
+function draw(){$('#cm').hidden=true;ROW.forEach((R,g)=>$('#c'+g).replaceChildren(...R.map(([n,l,u,a,b,s,t])=>{const d=document.createElement('div'),v=at(G.v,n),z=at(G.d,n),o=document.createElement('output'),e=document.createElement('b');e.textContent=l;d.className='r'+(v!=z?' ch':'');d.append(e,o);let c;const dead=g==2&&!G.off;
+ if(n=='song'){c=document.createElement('select');c.append(new Option('おまかせ（順番に）',''),...G.songs.map(x=>new Option(x[1],x[0])));c.value=v;c.onchange=()=>set('set song,'+c.value)}
+ else if(typeof u=='object'){t=a;c=document.createElement('div');c.className='rev';for(const k in u){const x=document.createElement('button');x.textContent=u[k];x.className=k==v?'on':'';x.disabled=dead;x.onclick=()=>set('set '+n+','+k);c.append(x)}if(v!=z)o.textContent='標準 '+u[z]}
+ else{const f=x=>x+(u?' '+u:'')+(x!=z?'（標準 '+z+'）':'');c=document.createElement('input');Object.assign(c,{type:'range',min:a,max:b,step:s,value:v,disabled:dead});o.textContent=f(v);c.oninput=()=>o.textContent=f(+c.value);c.onchange=()=>set('set '+n+','+c.value)}
+ d.append(c);if(t){const x=document.createElement('small');x.textContent=t;d.append(x)}return d})))}
+$('#cg').onclick=()=>{cfg=!cfg;$('#cf').hidden=!cfg;$('#cg').textContent=cfg?'戻る':'設定';if(cfg)load();if(D)show()};
+$('#ch').onclick=()=>send('hear');$('#cd').onclick=()=>set('std 0');$('#cs').onclick=()=>set('std 1');
 let busy=0;async function poll(){if(busy||BT&&(!rx||D&&D.stage=='write'&&Date.now()-ok<1500))return;busy=1;try{D=await(BT?ask('s'):get('/s'));ok=Date.now();show()}catch{}busy=0;const g=Date.now()-ok<3000;$('#net').textContent=g?'つながっている':D&&D.stage=='write'?'書いている（返事待ち）':'つながっていない';$('#net').className=g?'':'bad'}
 setInterval(poll,500);poll();
 </script></body></html>
