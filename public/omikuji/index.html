@@ -52,7 +52,8 @@ footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-
  <div id="wd"><label class="w"><span>ひと言どうぞ</span><input id="w" type="text" maxlength="30" autocomplete="off" enterkeyhint="go" placeholder="例：最近ねむい"></label>
  <button class="go" id="wg">この言葉で引く</button><small id="wm"></small></div>
  <button class="go" id="sl" data-c="slip">おみくじを引く</button>
- <div class="two"><button data-c="test">試し書き</button><button id="at"></button></div>
+ <button data-c="test">試し書き</button>
+ <div class="two"><button data-c="new">「謹賀新年」をいま書く</button><button id="at"></button></div>
  <small id="atn"></small>
  <label><span>書く速さ</span><input id="sp" type="range" min="5" max="40" step="1"><output id="spo"></output></label>
  <button data-c="teach">ティーチング（原点を目で合わせる）</button>
@@ -102,7 +103,7 @@ if(BT){$('#bt').hidden=false;$('#wf').hidden=true;$('#net').textContent='Bluetoo
  if(!navigator.bluetooth){$('#btm').textContent='このブラウザは Bluetooth につなげない。Android の Chrome で開いて。';$('#btn').hidden=true}
  $('#btn').onclick=async()=>{const b=$('#btn');b.disabled=true;b.textContent='つなぎ中…';try{if(!dev){dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
    dev.addEventListener('gattserverdisconnected',()=>{rx=null;next=null;$('#bt').hidden=false;$('#net').textContent='切れた';$('#net').className='bad';setTimeout(()=>rx||link().catch(()=>{}),1500)})}await link()}catch(e){if(e.name!='NotFoundError')$('#btm').textContent='つながらなかった（'+e.message+'）。機械の電源を見て、もう一度。';dev=null}b.disabled=false;b.textContent='つなぐ'}}
-const send=async(k,v=0)=>{try{await(BT?ask('c '+k+' '+v):get('/c?k='+k+'&v='+v))}catch{}setTimeout(poll,150)};
+const send=async(k,v=0)=>{try{const r=await(BT?ask('c '+k+' '+v):get('/c?k='+k+'&v='+v));if(k=='new'&&r&&r.no=='unknown')return send('at',1)}catch{}setTimeout(poll,150)};
 document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>send(b.dataset.c));
 document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>send('jog',b.dataset.j));
 document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>send('dir',b.dataset.d));
@@ -114,7 +115,7 @@ function show(){mapped();for(const s of['off','home','held','ready','teach','wri
  $('#wd').hidden=!D.pc&&!D.think;$('#wg').disabled=$('#w').disabled=$('#sl').disabled=D.think;$('#wg').textContent=D.think?'考え中…':'この言葉で引く';$('#sl').classList.toggle('go',!D.pc);$('#sl').textContent=D.pc?'言葉なしで引く':'おみくじを引く';if(D.think)$('#wm').textContent=D.pc==1?'作者（母艦の AI）が起きる所。20 秒ほど待って。':'数秒で、曲と一緒に書き始める。';else if(D.stage=='write')$('#wm').textContent='';
  $('#why').hidden=!D.why;$('#why').textContent=D.why;
  document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',D.dir[b.dataset.d]<0));
- $('#at').textContent=D.at==null?'0 時に「謹賀新年」':'予約を取り消す';$('#atn').textContent=D.at==null?'押すと、次の 0 時ちょうどに 1 枚だけ書く。新しい紙を置いておく。':'予約中：あと '+hm(D.at/1000)+'。それまで、おみくじは引いていい。';
+ $('#at').textContent=D.at==null?'0 時ちょうどに書く':'予約を取り消す';$('#atn').textContent=D.at==null?'右を押すと、次の 0 時ちょうどに「謹賀新年」を 1 枚だけ書く。新しい紙を置いておく。':'予約中：あと '+hm(D.at/1000)+'。それまで、おみくじは引いていい。';
  if(D.voice){$('#vw').hidden=$('#vn').hidden=D.mute;$('#vw').replaceChildren(...[2,1,0].map(k=>{const b=document.createElement('button'),q=D.voice[k];b.textContent=['皿','腕','棒'][k]+'の声：'+(q?'鳴る':'休み');b.className=q?'on':'';b.onclick=()=>{b.textContent='…';send('set','voice.'+k+','+(q?0:1))};return b}))}$('#mute').textContent=D.mute?'歌わせる':'歌を止める';if(!drag){$('#sp').value=D.speed;$('#spo').textContent=D.speed+' mm/秒'}
  $('#ud').textContent=D.up?'ペンを下ろす':'ペンを上げる';
  $('#jn').textContent=D.job=='hear'?'曲を鳴らしている':(D.job=='test.pen'?'試し書き':D.job=='new.pen'?'謹賀新年':D.job=='live.pen'?'あなたの言葉で書いている':'おみくじを書いている')+'　'+D.n+' / '+D.total+' 画';$('#jb').style.width=(D.total?100*D.n/D.total:0)+'%';
